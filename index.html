@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <form id="auth-form" class="auth-card">
+      <img class="auth-logo" src="bestari-network-logo.jpeg" alt="Logo Bestari Network" />
+      <h1 id="auth-title">Smart NOC</h1>
+      <p>Masuk dengan akun yang diundang ke proyek Supabase.</p>
+      <label for="auth-email">Email</label>
+      <input id="auth-email" type="email" autocomplete="username" required />
+      <label for="auth-password">Password</label>
+      <input id="auth-password" type="password" autocomplete="current-password" required />
+      <button id="auth-submit" type="submit" disabled>Masuk</button>
+      <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- TOP NAVBAR ALA SMARTOLT -->
+  <header class="smart-navbar">
+    <div class="nav-left">
+      <div class="logo-box">
+        <img class="logo-image" src="bestari-network-logo.jpeg" alt="Logo Bestari Network" />
+        <span class="logo-text">Smart<strong>NOC</strong> <small>FTTH Map</small></span>
+      </div>
+
+      <!-- STATUS PILLS ALA SMARTOLT -->
+      <div class="status-pills">
+        <div class="pill pill-olt" title="Total OLT">
+          <span class="dot bg-purple"></span> OLT: <strong id="cnt-olt">0</strong>
+        </div>
+        <div class="pill pill-odc" title="Total ODC">
+          <span class="dot bg-orange"></span> ODC: <strong id="cnt-odc">0</strong>
+        </div>
+        <div class="pill pill-online" title="ODP Normal / Tersedia">
+          <span class="dot bg-green"></span> ODP Ready: <strong id="cnt-odp-ok">0</strong>
+        </div>
+        <div class="pill pill-los" title="ODP Penuh / LOS / Terdampak">
+          <span class="dot bg-red"></span> Full/LOS: <strong id="cnt-odp-alert">0</strong>
+        </div>
+        <div class="pill pill-cable" title="Estimasi Total Kabel + 10% Slack">
+          <span>📏 Kabel:</span> <strong id="cnt-cable">0 m</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav-right">
+      <button type="button" class="nav-btn" id="btn-logout" hidden>Keluar</button>
+      <input type="text" id="global-search" placeholder="🔍 Cari OLT / ODP / PON..." />
+      <button type="button" class="nav-btn" id="btn-export-kml" title="Export ke Google Earth">🌍 KML</button>
+      <button type="button" class="nav-btn" id="btn-export-json" title="Backup Data JSON">💾 Backup</button>
+      <label class="nav-btn" title="Unduh Google Sheets sebagai CSV. Kolom wajib: ID, Tipe, Latitude, Longitude.">
+        📂 Import CSV/KML/JSON
+        <input type="file" id="file-import" accept=".csv,.kml,.json,text/csv,application/json,application/vnd.google-earth.kml+xml" hidden />
+      </label>
+      <span id="sync-status" class="sync-status" role="status" aria-live="polite"></span>
+    </div>
+  </header>
+
+  <!-- AREA KERJA UTAMA -->
+  <div class="workspace">
+    <!-- FLOATING TOOLBAR INTERAKTIF DI ATAS PETA -->
+    <div class="floating-toolbar">
+      <button type="button" class="tool-btn active" data-mode="select" title="Pilih & Geser Pin (Drag & Drop)">
+        👆 Pilih / Geser
+      </button>
+      <div class="divider"></div>
+      <button type="button" class="tool-btn" data-mode="OLT" title="Klik Peta untuk Taruh OLT">
+        🟣 + OLT
+      </button>
+      <button type="button" class="tool-btn" data-mode="ODC" title="Klik Peta untuk Taruh ODC">
+        🟠 + ODC
+      </button>
+      <button type="button" class="tool-btn" data-mode="ODP" title="Klik Peta untuk Taruh ODP">
+        🟢 + ODP
+      </button>
+      <button type="button" class="tool-btn" data-mode="CLOSURE" title="Klik Peta untuk Taruh Joint Closure">
+        🔵 + Closure
+      </button>
+      <button type="button" class="tool-btn" data-mode="POLE" title="Klik Peta untuk Taruh Tiang Belokan">
+        🟡 + Tiang
+      </button>
+      <div class="divider"></div>
+      <button type="button" class="tool-btn tool-cable" data-mode="CABLE" title="Klik pin awal, titik jalan yang dilalui, lalu pin tujuan">
+        ✂️ Tarik Kabel
+      </button>
+      <button type="button" class="tool-btn" data-mode="MEASURE" title="Klik beberapa titik mengikuti jalan untuk mengukur jarak">
+        📏 Ukur Jalan
+      </button>
+      <button type="button" class="tool-btn" data-mode="STREETVIEW" title="Klik peta untuk membuka lokasi di Google Street View">
+        🌐 Street View
+      </button>
+    </div>
+
+    <!-- PILIHAN JENIS KABEL SAAT MODE TARIK KABEL AKTIF -->
+    <div class="cable-type-bar hidden" id="cable-type-bar">
+      <span>Jenis Kabel:</span>
+      <select id="active-cable-type">
+        <option value="Feeder">🔴 Feeder (24/48 Core)</option>
+        <option value="Distribusi" selected>🔵 Distribusi (12 Core)</option>
+        <option value="Distribusi" selected>🟠 Distribusi (6 Core)</option>
+        <option value="Distribusi" selected>🟡 Distribusi (4 Core)</option>
+        <option value="Dropcore">🟢 Dropcore (1 Core)</option>
+      </select>
+      <span class="cable-hint" id="cable-step-hint">Klik pin awal, titik jalan, lalu pin tujuan...</span>
+      <button type="button" id="btn-cancel-cable" class="btn-mini">Batal</button>
+    </div>
+
+    <div class="distance-measure-panel hidden" id="distance-measure-panel" aria-live="polite">
+      <strong>Pengukuran Jalan</strong>
+      <span id="distance-measure-value">0 m · 0,000 km</span>
+      <span class="measure-hint">Klik sepanjang jalan; tarik titik kuning untuk menyesuaikan garis.</span>
+      <div class="measure-actions">
+        <button type="button" id="btn-undo-measure" class="btn-mini" disabled>Urungkan</button>
+        <button type="button" id="btn-clear-measure" class="btn-mini">Hapus</button>
+      </div>
+    </div>
+
+    <!-- PETA LEAFLET FULLSCREEN -->
+    <div id="map"></div>
+
+    <!-- PANEL INSPECTOR KANAN (MUNCUL SAAT KLIK PIN ATAU KABEL) -->
+    <aside class="inspector-panel hidden" id="inspector-panel">
+      <div class="inspector-header">
+        <div>
+          <span class="badge-type" id="insp-badge">ODP</span>
+          <h3 id="insp-title">Detail Perangkat</h3>
+        </div>
+        <button type="button" id="btn-close-inspector" class="close-btn" aria-label="Tutup panel inspector">✕</button>
+      </div>
+
+      <!-- FORM EDIT NODE (OLT/ODC/ODP/POLE) -->
+      <form id="form-inspector-node" class="inspector-body">
+        <label>ID Perangkat</label>
+        <input type="text" id="insp-id" required maxlength="64" />
+
+        <label>Nama Lokasi / Label</label>
+        <input type="text" id="insp-name" required />
+
+        <div class="grid-2">
+          <div>
+            <label>PON / Uplink</label>
+            <input type="text" id="insp-pon" placeholder="0/1/1" />
+          </div>
+          <div>
+            <label>Splitter</label>
+            <select id="insp-splitter">
+              <option value="-">-</option>
+              <option value="1:4">1:4</option>
+              <option value="1:8" selected>1:8</option>
+              <option value="1:16">1:16</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Port Terpakai</label>
+            <input type="number" id="insp-used" min="0" />
+          </div>
+          <div>
+            <label>Kapasitas Port</label>
+            <input type="number" id="insp-total" min="0" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Redaman (dBm)</label>
+            <input type="text" id="insp-rx" placeholder="-18.50" />
+          </div>
+          <div>
+            <label>Status ODP/OLT</label>
+            <select id="insp-status">
+              <option value="ONLINE">🟢 Online / Normal</option>
+              <option value="LOS">🔴 LOS / Gangguan</option>
+              <option value="POWER">🟠 Power Fail</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Latitude</label>
+            <input type="number" step="any" id="insp-lat" />
+          </div>
+          <div>
+            <label>Longitude</label>
+            <input type="number" step="any" id="insp-lon" />
+          </div>
+        </div>
+
+        <label>Catatan Lapangan</label>
+        <textarea id="insp-notes" rows="2" placeholder="Info tiang PLN, kode warna tube..."></textarea>
+
+        <div class="inspector-actions">
+          <button type="submit" class="btn-save">💾 Simpan Perubahan</button>
+          <button type="button" id="btn-delete-node" class="btn-del">🗑️ Hapus</button>
+        </div>
+      </form>
+
+      <!-- FORM EDIT KABEL (MUNCUL SAAT GARIS KABEL DIKLIK) -->
+      <div id="inspector-cable-body" class="inspector-body hidden">
+        <div class="info-box">
+          <div><small>Jalur:</small> <strong id="cable-route-text">-</strong></div>
+          <div><small>Panjang Peta:</small> <strong id="cable-dist-text">0 m</strong></div>
+          <div><small>+10% Slack:</small> <strong id="cable-slack-text">0 m</strong></div>
+        </div>
+
+        <label>Tipe Kabel</label>
+        <select id="insp-cable-type">
+          <option value="Feeder">Feeder (Merah)</option>
+          <option value="Distribusi">Distribusi (Biru)</option>
+          <option value="Dropcore">Dropcore (Hijau)</option>
+        </select>
+
+        <label>Status Jalur (Simulasi Fiber Cut)</label>
+        <select id="insp-cable-status">
+          <option value="OK">🟢 Normal (Tersambung)</option>
+          <option value="CUT">🔴 FIBER CUT (Putus)</option>
+        </select>
+
+        <button type="button" id="btn-edit-cable-path" class="btn-path-edit" aria-pressed="false">✏️ Edit Jalur di Peta</button>
+        <small id="cable-path-edit-hint" class="cable-path-edit-hint hidden">Klik peta untuk menambah titik, lalu tarik titik kuning untuk mengatur jalur.</small>
+
+        <div class="inspector-actions">
+          <button type="button" id="btn-save-cable" class="btn-save">💾 Update Kabel</button>
+          <button type="button" id="btn-delete-cable" class="btn-del">✂️ Putus & Hapus</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- TOAST NOTIFIKASI MODE AKTIF -->
+    <div class="mode-toast" id="mode-toast">
+      Mode: <strong>Pilih / Geser Pin</strong> — Klik pin untuk edit, atau tarik pin untuk memindahkan posisi.
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="app.js"></script>
+  <script src="supabase-integration.js"></script>
+</body>
+</html>

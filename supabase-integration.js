@@ -1,0 +1,211 @@
+async function loadSharedState() {
+  const { data, error } = await supabaseClient
+    .from('network_state')
+    .select('nodes, links, updated_at')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    throw new Error('Data peta belum tersedia. Pastikan tabel network_state sudah dibuat.');
+  }
+  if (!Array.isArray(data.nodes) || !Array.isArray(data.links)) {
+    throw new Error('Format data di tabel network_state tidak valid.');
+  }
+
+  if (data.nodes.length === 0 && data.links.length === 0 && (nodes.length || links.length)) {
+    const shouldImportLocal = confirm(
+      'Data peta bersama masih kosong. Gunakan data dari browser ini sebagai data awal bersama?'
+    );
+    if (shouldImportLocal) {
+      const { data: savedData, error: saveError } = await supabaseClient
+        .from('network_state')
+        .update({
+          nodes,
+          links,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', 1)
+        .select('nodes, links, updated_at')
+        .single();
+      if (saveError) throw saveError;
+      data.nodes = savedData.nodes;
+      data.links = savedData.links;
+      data.updated_at = savedData.updated_at;
+    }
+  }
+
+  nodes = data.nodes;
+  links = data.links;
+  lastSharedUpdatedAt = data.updated_at;
+  try {
+    localStorage.setItem(STORAGE_NODES, JSON.stringify(nodes));
+    localStorage.setItem(STORAGE_LINKS, JSON.stringify(links));
+  } catch (error) {
+    console.error('Gagal membuat cache lokal data cloud.', error);
+  }
+
+  sharedStateReady = true;
+  renderMap();
+  focusMapOnNodes(nodes);
+  document.getElementById('auth-gate').classList.add('hidden');
+  document.getElementById('btn-logout').hidden = false;
+  setSyncStatus('Terhubung ke cloud');
+}
+
+async function refreshSharedState() {
+  if (!sharedStateReady || sharedSavePending || Date.now() - lastSharedRefresh < 5000) return;
+  lastSharedRefresh = Date.now();
+  const { data, error } = await supabaseClient
+    .from('network_state')
+    .select('nodes, links, updated_at')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || data.updated_at === lastSharedUpdatedAt) return;
+  if (!Array.isArray(data.nodes) || !Array.isArray(data.links)) {
+    throw new Error('Format data dari cloud tidak valid.');
+  }
+
+  nodes = data.nodes;
+  links = data.links;
+  lastSharedUpdatedAt = data.updated_at;
+  localStorage.setItem(STORAGE_NODES, JSON.stringify(nodes));
+  localStorage.setItem(STORAGE_LINKS, JSON.stringify(links));
+  renderMap();
+  setSyncStatus('Data diperbarui dari cloud');
+}
+
+function queueSharedStateSave() {
+  const snapshot = {
+    nodes: JSON.parse(JSON.stringify(nodes)),
+    links: JSON.parse(JSON.stringify(links))
+  };
+  sharedSavePending++;
+  sharedSaveQueue = sharedSaveQueue
+    .then(async () => {
+      if (!sharedStateReady) return;
+      setSyncStatus('Menyimpan ke cloud...');
+      const { data, error } = await supabaseClient
+        .from('network_state')
+        .update({
+          nodes: snapshot.nodes,
+          links: snapshot.links,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', 1)
+        .eq('updated_at', lastSharedUpdatedAt)
+        .select('updated_at')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        const { data: latest, error: refreshError } = await supabaseClient
+          .from('network_state')
+          .select('nodes, links, updated_at')
+          .eq('id', 1)
+          .maybeSingle();
+        if (refreshError) throw refreshError;
+        if (!latest || !Array.isArray(latest.nodes) || !Array.isArray(latest.links)) {
+          throw new Error('Data terbaru tidak dapat dimuat setelah konflik perubahan.');
+        }
+        nodes = latest.nodes;
+        links = latest.links;
+        lastSharedUpdatedAt = latest.updated_at;
+        localStorage.setItem(STORAGE_NODES, JSON.stringify(nodes));
+        localStorage.setItem(STORAGE_LINKS, JSON.stringify(links));
+        renderMap();
+        throw new Error('Ada perubahan dari pengguna lain. Data terbaru sudah dimuat; ulangi perubahan Anda.');
+      }
+      lastSharedUpdatedAt = data.updated_at;
+      setSyncStatus('Tersimpan di cloud');
+    })
+    .catch((error) => {
+      console.error('Gagal menyimpan data ke Supabase.', error);
+      setSyncStatus(`Gagal sinkron: ${error.message}`, true);
+      alert(`Data lokal tersimpan, tetapi sinkronisasi cloud gagal: ${error.message}`);
+    })
+    .finally(() => {
+      sharedSavePending = Math.max(0, sharedSavePending - 1);
+    });
+}
+
+async function initializeSupabase() {
+  const authForm = document.getElementById('auth-form');
+  const authButton = document.getElementById('auth-submit');
+  const projectUrl = String(window.SMARTNOC_SUPABASE_URL || '').replace(/\/rest\/v1\/?$/, '');
+  const publishableKey = window.SMARTNOC_SUPABASE_PUBLISHABLE_KEY;
+
+  if (!window.supabase || !projectUrl || !publishableKey
+    || projectUrl.includes('YOUR_PROJECT_ID')
+    || publishableKey.includes('PASTE_')) {
+    setAuthMessage('Isi Project URL dan Publishable key di supabase-config.js.', 'error');
+    return;
+  }
+
+  try {
+    supabaseClient = window.supabase.createClient(projectUrl, publishableKey);
+  } catch (error) {
+    console.error('Konfigurasi Supabase tidak valid.', error);
+    setAuthMessage(`Konfigurasi Supabase tidak valid: ${error.message}`, 'error');
+    return;
+  }
+  authButton.disabled = false;
+
+  authForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    authButton.disabled = true;
+    setAuthMessage('Sedang masuk...', 'success');
+    try {
+      const { error } = await supabaseClient.auth.signInWithPassword({
+        email: document.getElementById('auth-email').value.trim(),
+        password: document.getElementById('auth-password').value
+      });
+      if (error) throw error;
+      await loadSharedState();
+      setAuthMessage('', 'success');
+    } catch (error) {
+      console.error('Gagal masuk atau memuat data bersama.', error);
+      setAuthMessage(`Gagal masuk atau memuat data: ${error.message}`, 'error');
+      authButton.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-logout').addEventListener('click', async () => {
+    try {
+      const { error } = await supabaseClient.auth.signOut();
+      if (error) throw error;
+      sharedStateReady = false;
+      document.getElementById('btn-logout').hidden = true;
+      document.getElementById('auth-gate').classList.remove('hidden');
+      setAuthMessage('Anda sudah keluar.', 'success');
+      setSyncStatus('');
+    } catch (error) {
+      console.error('Gagal keluar dari Supabase.', error);
+      alert(`Gagal keluar: ${error.message}`);
+    }
+  });
+
+  try {
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw error;
+    if (data.session) {
+      await loadSharedState();
+    } else {
+      setAuthMessage('Masuk dengan akun yang sudah diundang.', 'success');
+    }
+  } catch (error) {
+    console.error('Gagal memeriksa sesi atau memuat data.', error);
+    setAuthMessage(`Gagal memeriksa sesi atau memuat data: ${error.message}`, 'error');
+  }
+}
+
+initializeSupabase().catch((error) => {
+  console.error('Gagal memulai Supabase.', error);
+  setAuthMessage(`Gagal memulai Supabase: ${error.message}`, 'error');
+});
+
+window.addEventListener('focus', () => {
+  refreshSharedState().catch((error) => {
+    console.error('Gagal memeriksa pembaruan Supabase.', error);
+    setSyncStatus(`Gagal memuat pembaruan: ${error.message}`, true);
+  });
+});
