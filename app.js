@@ -386,17 +386,18 @@ function buildSmartIcon(node, isImpacted) {
 
   if (node.type === 'ODP') {
     const isFull = Number(node.total) > 0 && Number(node.used) >= Number(node.total);
-    const isAlert = node.status === 'LOS' || isImpacted || isFull;
-    const indicatorColor = isAlert
+    const isLos = node.status === 'LOS' || isImpacted;
+    const indicatorColor = isLos
       ? '#ef4444'
       : node.status === 'POWER' ? '#f97316' : '#10b981';
-    const boxColor = isAlert ? '#ef4444' : node.status === 'POWER' ? '#f97316' : '#e2e8f0';
-    const detailColor = isAlert || node.status === 'POWER' ? '#fff' : '#64748b';
+    const boxColor = isLos ? '#ef4444' : node.status === 'POWER' ? '#f97316' : '#e2e8f0';
+    const detailColor = isLos || node.status === 'POWER' ? '#fff' : '#64748b';
     return L.divIcon({
       className: 'network-marker-wrapper',
       html: `<div class="network-marker odp-marker" title="${escapeHtml(node.name || node.id)}">`
+        + `${isFull ? '<small class="odp-full-label">PENUH</small>' : ''}`
         + `<svg class="network-marker-icon" viewBox="0 0 36 32" aria-hidden="true">`
-        + `<rect x="3" y="2" width="30" height="27" rx="4" fill="${boxColor}" stroke="${isAlert ? '#991b1b' : '#1e293b'}" stroke-width="2"/>`
+        + `<rect x="3" y="2" width="30" height="27" rx="4" fill="${boxColor}" stroke="${isLos ? '#991b1b' : '#1e293b'}" stroke-width="2"/>`
         + `<path d="M7 8h22M8 12h20" stroke="${detailColor}" stroke-width="1.5"/>`
         + `<circle cx="11" cy="20" r="2" fill="${indicatorColor}"/>`
         + '<circle cx="18" cy="20" r="2" fill="#94a3b8"/>'
