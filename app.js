@@ -21,6 +21,7 @@ let cableDraftPath = [];
 let editingCablePath = false;
 let selectedNodeId = null;
 let selectedLinkIdx = null;
+let selectedCableIndices = new Set();
 let supabaseClient = null;
 let sharedStateReady = false;
 let lastSharedUpdatedAt = null;
@@ -453,9 +454,10 @@ function renderMap() {
     if (Number.isFinite(distance)) totalMeters += distance;
 
     const isCut = link.status === 'CUT';
+    const isBulkSelected = selectedCableIndices.has(index);
     const polyline = L.polyline(path, {
-      color: isCut ? '#ef4444' : cablePalette[link.type] || '#94a3b8',
-      weight: link.type === 'Feeder' ? 5 : 3.5,
+      color: isBulkSelected ? '#facc15' : isCut ? '#ef4444' : cablePalette[link.type] || '#94a3b8',
+      weight: isBulkSelected ? 7 : link.type === 'Feeder' ? 5 : 3.5,
       dashArray: isCut ? '8, 8' : null
     });
 
@@ -464,6 +466,12 @@ function renderMap() {
     );
     polyline.on('click', (event) => {
       L.DomEvent.stopPropagation(event);
+      if (currentMode === 'CABLE_SELECT') {
+        if (selectedCableIndices.has(index)) selectedCableIndices.delete(index);
+        else selectedCableIndices.add(index);
+        renderMap();
+        return;
+      }
       openCableInspector(index, distance);
     });
     polyline.addTo(cablesLayer);
@@ -495,6 +503,7 @@ function renderMap() {
       else if (currentMode === 'CABLE') handleCableClick(node);
       else if (currentMode === 'MEASURE') addMeasurementPoint(event.latlng);
       else if (currentMode === 'STREETVIEW') openStreetView(event.latlng);
+      else if (currentMode === 'CABLE_SELECT') return;
       else openNodeInspector(node.id);
     });
 
@@ -502,7 +511,7 @@ function renderMap() {
       const position = event.target.getLatLng();
       node.lat = Number(position.lat.toFixed(6));
       node.lon = Number(position.lng.toFixed(6));
-      saveState();
+      saveState(false);
       if (selectedNodeId === node.id) openNodeInspector(node.id);
     });
 
@@ -522,6 +531,8 @@ function renderMap() {
   document.getElementById('cnt-odp-alert').textContent = alertOdps.length;
   document.getElementById('cnt-cable').textContent =
     `${Math.round(totalMeters * 1.1).toLocaleString('id-ID')} m`;
+  document.getElementById('bulk-cable-count').textContent =
+    `${selectedCableIndices.size} kabel dipilih`;
 
   renderCableDraft();
   if (editingCablePath && selectedLinkIdx !== null) {
@@ -646,6 +657,7 @@ map.on('click', (event) => {
     status: 'ONLINE',
     notes: ''
   };
+  if (currentMode === 'ODP') newNode.clients = [];
   nodes.push(newNode);
   saveState();
   openNodeInspector(newNode.id);
@@ -719,8 +731,10 @@ document.querySelectorAll('.tool-btn').forEach((button) => {
     document.querySelectorAll('.tool-btn').forEach((item) => item.classList.remove('active'));
     button.classList.add('active');
     currentMode = button.dataset.mode;
+    if (currentMode === 'CABLE_SELECT') closeInspector();
     cableStartNodeId = null;
     cableDraftPath = [];
+    selectedCableIndices.clear();
     editingCablePath = false;
     cableDraftLayer.clearLayers();
     cableEditLayer.clearLayers();
@@ -732,10 +746,12 @@ document.querySelectorAll('.tool-btn').forEach((button) => {
       : '';
 
     const cableBar = document.getElementById('cable-type-bar');
+    const cableBulkBar = document.getElementById('cable-bulk-bar');
     const measurePanel = document.getElementById('distance-measure-panel');
     const toast = document.getElementById('mode-toast');
 
     cableBar.classList.toggle('hidden', currentMode !== 'CABLE');
+    cableBulkBar.classList.toggle('hidden', currentMode !== 'CABLE_SELECT');
     measurePanel.classList.toggle('hidden', currentMode !== 'MEASURE');
 
     if (currentMode === 'CABLE') {
@@ -746,6 +762,8 @@ document.querySelectorAll('.tool-btn').forEach((button) => {
       toast.innerHTML = 'Mode: <strong>Ukur Jalan</strong> - Klik beberapa titik mengikuti jalan untuk menghitung jarak.';
     } else if (currentMode === 'STREETVIEW') {
       toast.innerHTML = 'Mode: <strong>Street View</strong> - Klik lokasi di peta untuk membuka Google Street View.';
+    } else if (currentMode === 'CABLE_SELECT') {
+      toast.innerHTML = 'Mode: <strong>Pilih Kabel</strong> - Klik beberapa kabel, lalu ubah tipe hanya untuk pilihan.';
     } else {
       toast.innerHTML = currentMode === 'select'
         ? 'Mode: <strong>Pilih / Geser Pin</strong> - Klik pin untuk edit, atau drag untuk geser.'
@@ -785,6 +803,10 @@ function openNodeInspector(id) {
   document.getElementById('insp-status').value = node.status || 'ONLINE';
   document.getElementById('insp-lat').value = node.lat;
   document.getElementById('insp-lon').value = node.lon;
+  document.getElementById('insp-clients-group').classList.toggle('hidden', normalizeNodeType(node.type) !== 'ODP');
+  document.getElementById('insp-clients').value = Array.isArray(node.clients)
+    ? node.clients.join('\n')
+    : typeof node.clients === 'string' ? node.clients : '';
   document.getElementById('insp-notes').value = node.notes || '';
 }
 
@@ -832,6 +854,12 @@ document.getElementById('form-inspector-node').addEventListener('submit', (event
   node.status = document.getElementById('insp-status').value;
   node.lat = Number(latitude.toFixed(6));
   node.lon = Number(longitude.toFixed(6));
+  if (normalizeNodeType(node.type) === 'ODP') {
+    node.clients = document.getElementById('insp-clients').value
+      .split(/\r?\n/)
+      .map((client) => client.trim())
+      .filter(Boolean);
+  }
   node.notes = document.getElementById('insp-notes').value.trim();
 
   document.getElementById('insp-id').value = node.id;
@@ -919,6 +947,27 @@ document.getElementById('btn-save-cable').addEventListener('click', () => {
   links[selectedLinkIdx].type = document.getElementById('insp-cable-type').value;
   links[selectedLinkIdx].status = document.getElementById('insp-cable-status').value;
   saveState();
+});
+
+document.getElementById('btn-apply-bulk-cable-type').addEventListener('click', () => {
+  const selectedIndices = Array.from(selectedCableIndices)
+    .filter((index) => Number.isInteger(index) && links[index]);
+  if (!selectedIndices.length) {
+    alert('Pilih satu atau beberapa kabel di peta terlebih dahulu.');
+    return;
+  }
+
+  const cableType = document.getElementById('bulk-cable-type').value;
+  selectedIndices.forEach((index) => {
+    links[index].type = cableType;
+  });
+  selectedCableIndices.clear();
+  saveState(false);
+});
+
+document.getElementById('btn-clear-cable-selection').addEventListener('click', () => {
+  selectedCableIndices.clear();
+  renderMap();
 });
 
 function closeInspector() {
@@ -1335,65 +1384,16 @@ saveModeSelect.addEventListener('change', () => {
   }
 });
 
-document.getElementById('btn-delete-all-odp').addEventListener('click', () => {
-  const odpCount = nodes.filter((node) => node.type === 'ODP').length;
-  if (odpCount === 0) {
-    alert('Tidak ada ODP untuk dihapus.');
+document.getElementById('btn-delete-all-nodes').addEventListener('click', () => {
+  const selectedType = document.getElementById('delete-all-type').value;
+  const selectedNodes = nodes.filter((node) => normalizeNodeType(node.type) === selectedType);
+  if (!selectedNodes.length) {
+    alert(`Tidak ada ${selectedType} untuk dihapus.`);
     return;
   }
-  if (!confirm(`Hapus seluruh ${odpCount} ODP beserta kabel yang terhubung?`)) return;
-  const removedIds = new Set(nodes.filter((node) => node.type === 'ODP').map((node) => node.id));
-  nodes = nodes.filter((node) => node.type !== 'ODP');
+  if (!confirm(`Hapus seluruh ${selectedNodes.length} ${selectedType} beserta kabel yang terhubung?`)) return;
+  const removedIds = new Set(selectedNodes.map((node) => node.id));
+  nodes = nodes.filter((node) => normalizeNodeType(node.type) !== selectedType);
   links = links.filter((link) => !removedIds.has(link.source) && !removedIds.has(link.target));
+  selectedCableIndices.clear();
   closeInspector();
-  saveState();
-});
-
-document.getElementById('btn-delete-all-odc').addEventListener('click', () => {
-  const odcCount = nodes.filter((node) => node.type === 'ODC').length;
-  if (odcCount === 0) {
-    alert('Tidak ada ODC untuk dihapus.');
-    return;
-  }
-  if (!confirm(`Hapus seluruh ${odcCount} ODC beserta kabel yang terhubung?`)) return;
-  const removedIds = new Set(nodes.filter((node) => node.type === 'ODC').map((node) => node.id));
-  nodes = nodes.filter((node) => node.type !== 'ODC');
-  links = links.filter((link) => !removedIds.has(link.source) && !removedIds.has(link.target));
-  closeInspector();
-  saveState();
-});
-
-window.addEventListener('paste', (event) => {
-  const text = event.clipboardData?.getData('text')?.trim();
-  if (!text || !(text.startsWith('{') || text.startsWith('['))) return;
-  if (!confirm('Data dari clipboard akan mengganti seluruh pekerjaan lama. Lanjutkan?')) return;
-
-  try {
-    const data = JSON.parse(text);
-    if (!Array.isArray(data.nodes) || !Array.isArray(data.links)) {
-      throw new Error('Format backup JSON harus berisi nodes dan links.');
-    }
-    if (!data.nodes.length && !data.links.length) {
-      throw new Error('Backup tidak berisi perangkat atau jalur.');
-    }
-    nodes = [];
-    links = [];
-    const importedNodes = mergeNodesAndLinks(data.nodes, data.links);
-    closeInspector();
-    saveState();
-    focusMapOnNodes(importedNodes);
-    alert('Backup dari clipboard berhasil diimpor.');
-  } catch (error) {
-    console.error(error);
-    alert(`Import clipboard gagal: ${error.message}`);
-  }
-});
-
-window.addEventListener('beforeunload', (event) => {
-  if (!hasUnsavedChanges && (!sharedStateReady || sharedSavePending === 0)) return;
-  event.preventDefault();
-  event.returnValue = '';
-});
-
-updateSaveButton();
-renderMap();
