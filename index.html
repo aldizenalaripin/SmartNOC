@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261209-2" />
+  <link rel="stylesheet" href="style.css?v=20261209-3" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -58,8 +58,15 @@
         <option value="auto">⚡ Simpan Otomatis</option>
       </select>
       <button type="button" class="nav-btn" id="btn-save-state" title="Simpan perubahan ke browser dan cloud">Simpan</button>
-      <button type="button" class="nav-btn btn-danger-nav" id="btn-delete-all-odp" title="Hapus semua ODP">Hapus Semua ODP</button>
-      <button type="button" class="nav-btn btn-danger-nav" id="btn-delete-all-odc" title="Hapus semua ODC">Hapus Semua ODC</button>
+      <select id="delete-all-type" class="nav-select" title="Pilih jenis perangkat yang akan dihapus">
+        <option value="ODP">ODP</option>
+        <option value="ODC">ODC</option>
+        <option value="OLT">OLT</option>
+        <option value="ROWSET">Rowset</option>
+        <option value="POLE">Tiang</option>
+        <option value="RUMAH">Rumah</option>
+      </select>
+      <button type="button" class="nav-btn btn-danger-nav" id="btn-delete-all-nodes" title="Hapus semua perangkat dengan jenis yang dipilih">🗑 Hapus Semua</button>
       <button type="button" class="nav-btn" id="btn-export-kml" title="Export ke Google Earth">🌍 KML</button>
       <button type="button" class="nav-btn" id="btn-export-json" title="Backup Data JSON">💾 Backup</button>
       <label class="nav-btn" title="Unduh Google Sheets sebagai CSV. Kolom wajib: ID, Tipe, Latitude, Longitude.">
@@ -77,6 +84,7 @@
       <button type="button" class="tool-btn active" data-mode="select" title="Pilih & Geser Pin (Drag & Drop)">
         👆 Pilih / Geser
       </button>
+      <button type="button" class="tool-btn" data-mode="CABLE_SELECT" title="Klik beberapa kabel di peta untuk memilihnya">☑ Pilih Kabel</button>
       <div class="divider"></div>
       <button type="button" class="tool-btn" data-mode="OLT" title="Klik Peta untuk Taruh OLT">
         🟣 + OLT
@@ -114,12 +122,22 @@
       <select id="active-cable-type">
         <option value="Feeder">🔴 Feeder (24/48 Core)</option>
         <option value="Distribusi" selected>🔵 Distribusi (12 Core)</option>
-        <option value="Distribusi" selected>🟠 Distribusi (6 Core)</option>
-        <option value="Distribusi" selected>🟡 Distribusi (4 Core)</option>
         <option value="Dropcore">🟢 Dropcore (1 Core)</option>
       </select>
       <span class="cable-hint" id="cable-step-hint">Klik pin awal, titik jalan, lalu pin tujuan...</span>
       <button type="button" id="btn-cancel-cable" class="btn-mini">Batal</button>
+    </div>
+
+    <div class="cable-bulk-bar hidden" id="cable-bulk-bar" aria-live="polite">
+      <label for="bulk-cable-type">Ubah tipe pilihan menjadi:</label>
+      <select id="bulk-cable-type">
+        <option value="Feeder">Feeder (Merah)</option>
+        <option value="Distribusi" selected>Distribusi (Biru)</option>
+        <option value="Dropcore">Dropcore (Hijau)</option>
+      </select>
+      <span id="bulk-cable-count">0 kabel dipilih</span>
+      <button type="button" id="btn-apply-bulk-cable-type" class="btn-mini">Terapkan</button>
+      <button type="button" id="btn-clear-cable-selection" class="btn-mini">Kosongkan Pilihan</button>
     </div>
 
     <div class="distance-measure-panel hidden" id="distance-measure-panel" aria-live="polite">
@@ -206,7 +224,12 @@
           </div>
         </div>
 
-        <label>Catatan Lapangan</label>
+        <div id="insp-clients-group" class="inspector-field-group hidden">
+          <label for="insp-clients">Nama Client</label>
+          <textarea id="insp-clients" rows="2" placeholder="Satu nama client per baris"></textarea>
+        </div>
+
+        <label for="insp-notes">Catatan Lapangan</label>
         <textarea id="insp-notes" rows="2" placeholder="Info tiang PLN, kode warna tube..."></textarea>
 
         <div class="inspector-actions">
@@ -255,7 +278,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261209-4"></script>
+  <script src="app.js?v=20261209-5"></script>
   <script src="supabase-integration.js"></script>
 </body>
 </html>
