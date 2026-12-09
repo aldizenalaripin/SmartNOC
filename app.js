@@ -1397,3 +1397,40 @@ document.getElementById('btn-delete-all-nodes').addEventListener('click', () => 
   links = links.filter((link) => !removedIds.has(link.source) && !removedIds.has(link.target));
   selectedCableIndices.clear();
   closeInspector();
+  saveState(false);
+});
+
+window.addEventListener('paste', (event) => {
+  const text = event.clipboardData?.getData('text')?.trim();
+  if (!text || !(text.startsWith('{') || text.startsWith('['))) return;
+  if (!confirm('Data dari clipboard akan mengganti seluruh pekerjaan lama. Lanjutkan?')) return;
+
+  try {
+    const data = JSON.parse(text);
+    if (!Array.isArray(data.nodes) || !Array.isArray(data.links)) {
+      throw new Error('Format backup JSON harus berisi nodes dan links.');
+    }
+    if (!data.nodes.length && !data.links.length) {
+      throw new Error('Backup tidak berisi perangkat atau jalur.');
+    }
+    nodes = [];
+    links = [];
+    const importedNodes = mergeNodesAndLinks(data.nodes, data.links);
+    closeInspector();
+    saveState();
+    focusMapOnNodes(importedNodes);
+    alert('Backup dari clipboard berhasil diimpor.');
+  } catch (error) {
+    console.error(error);
+    alert(`Import clipboard gagal: ${error.message}`);
+  }
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if (!hasUnsavedChanges && (!sharedStateReady || sharedSavePending === 0)) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
+
+updateSaveButton();
+renderMap();
