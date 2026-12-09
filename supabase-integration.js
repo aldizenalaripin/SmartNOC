@@ -141,8 +141,33 @@ async function initializeSupabase() {
     return;
   }
 
+  const fetchWithTimeout = (input, init = {}) => {
+    const controller = new AbortController();
+    const upstreamSignal = init.signal;
+    const abortFromUpstream = () => controller.abort();
+    if (upstreamSignal) {
+      if (upstreamSignal.aborted) controller.abort();
+      else upstreamSignal.addEventListener('abort', abortFromUpstream, { once: true });
+    }
+
+    const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+    return window.fetch(input, { ...init, signal: controller.signal })
+      .catch((error) => {
+        if (controller.signal.aborted && !upstreamSignal?.aborted) {
+          throw new Error('Permintaan ke Supabase melewati batas waktu 20 detik. Periksa koneksi internet lalu coba lagi.');
+        }
+        throw error;
+      })
+      .finally(() => {
+        window.clearTimeout(timeoutId);
+        upstreamSignal?.removeEventListener('abort', abortFromUpstream);
+      });
+  };
+
   try {
-    supabaseClient = window.supabase.createClient(projectUrl, publishableKey);
+    supabaseClient = window.supabase.createClient(projectUrl, publishableKey, {
+      global: { fetch: fetchWithTimeout }
+    });
   } catch (error) {
     console.error('Konfigurasi Supabase tidak valid.', error);
     setAuthMessage(`Konfigurasi Supabase tidak valid: ${error.message}`, 'error');
@@ -153,19 +178,23 @@ async function initializeSupabase() {
   authForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     authButton.disabled = true;
-    setAuthMessage('Sedang masuk...', 'success');
+    authButton.textContent = 'Memuat...';
+    setAuthMessage('Menghubungkan ke Supabase...', 'success');
     try {
       const { error } = await supabaseClient.auth.signInWithPassword({
         email: document.getElementById('auth-email').value.trim(),
         password: document.getElementById('auth-password').value
       });
       if (error) throw error;
+      setAuthMessage('Login berhasil, sedang memuat data peta...', 'success');
       await loadSharedState();
       setAuthMessage('', 'success');
     } catch (error) {
       console.error('Gagal masuk atau memuat data bersama.', error);
       setAuthMessage(`Gagal masuk atau memuat data: ${error.message}`, 'error');
+    } finally {
       authButton.disabled = false;
+      authButton.textContent = 'Masuk';
     }
   });
 
