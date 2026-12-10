@@ -659,7 +659,7 @@ map.on('click', (event) => {
   };
   if (currentMode === 'ODP') newNode.clients = [];
   nodes.push(newNode);
-  saveState();
+  saveState(currentMode !== 'ODP');
   openNodeInspector(newNode.id);
 });
 
@@ -875,7 +875,7 @@ document.getElementById('form-inspector-node').addEventListener('submit', (event
 
   document.getElementById('insp-id').value = node.id;
   document.getElementById('insp-title').textContent = node.name;
-  saveState();
+  saveState(false);
 });
 
 document.getElementById('form-inspector-clients').addEventListener('submit', (event) => {
@@ -974,7 +974,7 @@ document.getElementById('btn-save-cable').addEventListener('click', () => {
   if (selectedLinkIdx === null || !links[selectedLinkIdx]) return;
   links[selectedLinkIdx].type = document.getElementById('insp-cable-type').value;
   links[selectedLinkIdx].status = document.getElementById('insp-cable-status').value;
-  saveState();
+  saveState(false);
 });
 
 document.getElementById('btn-apply-bulk-cable-type').addEventListener('click', () => {
