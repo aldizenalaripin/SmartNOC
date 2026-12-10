@@ -471,6 +471,32 @@ body {
   cursor: grabbing;
 }
 
+.inspector-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 14px 0;
+  background: #1e293b;
+}
+
+.inspector-tab {
+  flex: 1;
+  min-height: 34px;
+  padding: 6px 8px;
+  color: #cbd5e1;
+  background: #0f172a;
+  border: 1px solid #475569;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.inspector-tab.active {
+  color: #fff;
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+}
+
 .badge-type {
   background: var(--accent-blue);
   color: #fff;
@@ -506,6 +532,20 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+#form-inspector-clients {
+  flex: 1;
+}
+
+#insp-clients {
+  flex: 1;
+  min-height: 160px;
+  resize: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .inspector-field-group {
@@ -736,31 +776,6 @@ label.nav-btn:focus-within {
 
 .odp-marker {
   position: relative;
-}
-
-.odp-client-list {
-  position: absolute;
-  top: 0;
-  left: calc(100% + 6px);
-  z-index: 1;
-  display: none;
-  width: max-content;
-  max-width: 180px;
-  max-height: 132px;
-  flex-direction: column;
-  overflow: auto;
-  padding: 4px 6px;
-  border: 1px solid #475569;
-  border-radius: 5px;
-  background: rgba(15, 23, 42, 0.96);
-  color: #fff;
-  font-size: 9px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.odp-client-list.is-visible {
-  display: flex;
 }
 
 .odp-full-label {
