@@ -320,6 +320,27 @@ function getNetworkMarkerLabels(node) {
     + `${node.name ? `<small class="network-marker-location">${escapeHtml(node.name)}</small>` : ''}`;
 }
 
+function getOdpClientLabel(node) {
+  const clients = Array.isArray(node.clients)
+    ? node.clients
+    : typeof node.clients === 'string' ? node.clients.split(/\r?\n/) : [];
+  const clientNames = clients.map((client) => String(client).trim()).filter(Boolean);
+  if (!clientNames.length) return '';
+
+  return `<div class="odp-client-list" aria-label="Nama client">`
+    + clientNames.map((client) => `<span>${escapeHtml(client)}</span>`).join('')
+    + '</div>';
+}
+
+function updateOdpClientLabelVisibility(selectedId) {
+  document.querySelectorAll('.odp-marker').forEach((marker) => {
+    const clientList = marker.querySelector('.odp-client-list');
+    if (clientList) {
+      clientList.classList.toggle('is-visible', marker.dataset.nodeId === selectedId);
+    }
+  });
+}
+
 function buildSmartIcon(node, isImpacted) {
   if (node.type === 'ROWSET' || node.type === 'CLOSURE') {
     const indicatorColor = node.status === 'LOS' || isImpacted ? '#ef4444' : '#38bdf8';
@@ -395,7 +416,7 @@ function buildSmartIcon(node, isImpacted) {
     const detailColor = isLos || node.status === 'POWER' ? '#fff' : '#64748b';
     return L.divIcon({
       className: 'network-marker-wrapper',
-      html: `<div class="network-marker odp-marker" title="${escapeHtml(node.name || node.id)}">`
+      html: `<div class="network-marker odp-marker" data-node-id="${escapeHtml(node.id)}" title="${escapeHtml(node.name || node.id)}">`
         + `${isFull ? '<small class="odp-full-label">PENUH</small>' : ''}`
         + `<svg class="network-marker-icon" viewBox="0 0 36 32" aria-hidden="true">`
         + `<rect x="3" y="2" width="30" height="27" rx="4" fill="${boxColor}" stroke="${isLos ? '#991b1b' : '#1e293b'}" stroke-width="2"/>`
@@ -404,7 +425,7 @@ function buildSmartIcon(node, isImpacted) {
         + '<circle cx="18" cy="20" r="2" fill="#94a3b8"/>'
         + '<circle cx="25" cy="20" r="2" fill="#94a3b8"/>'
         + '<path d="M11 24v3m7-3v3m7-3v3" stroke="#334155" stroke-width="1.5"/>'
-        + `</svg>${getNetworkMarkerLabels(node)}</div>`,
+        + `</svg>${getNetworkMarkerLabels(node)}${getOdpClientLabel(node)}</div>`,
       iconSize: [44, 60],
       iconAnchor: [22, 30]
     });
@@ -516,6 +537,11 @@ function renderMap() {
     });
 
     marker.addTo(markersLayer);
+    const clientList = marker.getElement().querySelector('.odp-client-list');
+    if (clientList) {
+      L.DomEvent.disableScrollPropagation(clientList);
+      clientList.classList.toggle('is-visible', selectedNodeId === node.id);
+    }
   });
 
   document.getElementById('cnt-olt').textContent = nodes.filter((node) => node.type === 'OLT').length;
@@ -787,6 +813,7 @@ function openNodeInspector(id) {
     : '';
   selectedNodeId = id;
   selectedLinkIdx = null;
+  updateOdpClientLabelVisibility(id);
   document.getElementById('inspector-panel').classList.remove('hidden');
   document.getElementById('form-inspector-node').classList.remove('hidden');
   document.getElementById('inspector-cable-body').classList.add('hidden');
@@ -914,6 +941,7 @@ function openCableInspector(index, distance) {
 
   selectedLinkIdx = index;
   selectedNodeId = null;
+  updateOdpClientLabelVisibility(null);
   document.getElementById('inspector-panel').classList.remove('hidden');
   document.getElementById('form-inspector-node').classList.add('hidden');
   document.getElementById('inspector-cable-body').classList.remove('hidden');
@@ -973,6 +1001,7 @@ document.getElementById('btn-clear-cable-selection').addEventListener('click', (
 function closeInspector() {
   document.getElementById('inspector-panel').classList.add('hidden');
   selectedNodeId = null;
+  updateOdpClientLabelVisibility(null);
   selectedLinkIdx = null;
   editingCablePath = false;
   cableEditLayer.clearLayers();
@@ -986,6 +1015,48 @@ function closeInspector() {
 
 document.getElementById('btn-close-inspector').addEventListener('click', closeInspector);
 document.getElementById('global-search').addEventListener('input', renderMap);
+
+const inspectorPanel = document.getElementById('inspector-panel');
+const inspectorHeader = inspectorPanel.querySelector('.inspector-header');
+let inspectorDrag = null;
+
+inspectorHeader.addEventListener('pointerdown', (event) => {
+  if (event.target.closest('button')) return;
+
+  const panelRect = inspectorPanel.getBoundingClientRect();
+  inspectorDrag = {
+    pointerId: event.pointerId,
+    offsetX: event.clientX - panelRect.left,
+    offsetY: event.clientY - panelRect.top
+  };
+  inspectorHeader.setPointerCapture(event.pointerId);
+  inspectorPanel.style.left = `${panelRect.left}px`;
+  inspectorPanel.style.top = `${panelRect.top}px`;
+  inspectorPanel.style.right = 'auto';
+  inspectorPanel.style.bottom = 'auto';
+});
+
+inspectorHeader.addEventListener('pointermove', (event) => {
+  if (!inspectorDrag || inspectorDrag.pointerId !== event.pointerId) return;
+
+  const maxLeft = Math.max(0, window.innerWidth - inspectorPanel.offsetWidth);
+  const maxTop = Math.max(0, window.innerHeight - inspectorPanel.offsetHeight);
+  const left = Math.min(maxLeft, Math.max(0, event.clientX - inspectorDrag.offsetX));
+  const top = Math.min(maxTop, Math.max(0, event.clientY - inspectorDrag.offsetY));
+  inspectorPanel.style.left = `${left}px`;
+  inspectorPanel.style.top = `${top}px`;
+});
+
+function stopInspectorDrag(event) {
+  if (!inspectorDrag || inspectorDrag.pointerId !== event.pointerId) return;
+  inspectorDrag = null;
+  if (inspectorHeader.hasPointerCapture(event.pointerId)) {
+    inspectorHeader.releasePointerCapture(event.pointerId);
+  }
+}
+
+inspectorHeader.addEventListener('pointerup', stopInspectorDrag);
+inspectorHeader.addEventListener('pointercancel', stopInspectorDrag);
 
 function downloadBlob(content, filename, type) {
   const url = URL.createObjectURL(new Blob([content], { type }));
