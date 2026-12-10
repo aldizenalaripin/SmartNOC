@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261209-3" />
+  <link rel="stylesheet" href="style.css?v=20261210-1" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -163,6 +163,11 @@
         <button type="button" id="btn-close-inspector" class="close-btn" aria-label="Tutup panel inspector">✕</button>
       </div>
 
+      <div class="inspector-tabs hidden" id="inspector-tabs" role="group" aria-label="Tampilan ODP">
+        <button type="button" class="inspector-tab active" data-inspector-tab="details" aria-pressed="true">Detail ODP</button>
+        <button type="button" class="inspector-tab" data-inspector-tab="clients" aria-pressed="false">Nama Client</button>
+      </div>
+
       <!-- FORM EDIT NODE (OLT/ODC/ODP/ROWSET/POLE) -->
       <form id="form-inspector-node" class="inspector-body">
         <label>ID Perangkat</label>
@@ -224,11 +229,6 @@
           </div>
         </div>
 
-        <div id="insp-clients-group" class="inspector-field-group hidden">
-          <label for="insp-clients">Nama Client</label>
-          <textarea id="insp-clients" rows="2" placeholder="Satu nama client per baris"></textarea>
-        </div>
-
         <label for="insp-notes">Catatan Lapangan</label>
         <textarea id="insp-notes" rows="2" placeholder="Info tiang PLN, kode warna tube..."></textarea>
 
@@ -236,6 +236,12 @@
           <button type="submit" class="btn-save">💾 Simpan Perubahan</button>
           <button type="button" id="btn-delete-node" class="btn-del">🗑️ Hapus</button>
         </div>
+      </form>
+
+      <form id="form-inspector-clients" class="inspector-body hidden">
+        <label for="insp-clients">Nama Client (satu nama per baris)</label>
+        <textarea id="insp-clients" rows="10" placeholder="Satu nama client per baris"></textarea>
+        <button type="submit" class="btn-save">💾 Simpan Nama Client</button>
       </form>
 
       <!-- FORM EDIT KABEL (MUNCUL SAAT GARIS KABEL DIKLIK) -->
@@ -278,7 +284,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261209-5"></script>
+  <script src="app.js?v=20261210-1"></script>
   <script src="supabase-integration.js?v=20261209-1"></script>
 </body>
 </html>
