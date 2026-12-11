@@ -49,7 +49,7 @@ async function loadSharedState() {
   focusMapOnNodes(nodes);
   document.getElementById('auth-gate').classList.add('hidden');
   document.getElementById('btn-logout').hidden = false;
-  setSyncStatus('Terhubung ke cloud');
+  setSyncStatus('Terhubung ke cloud - Editor');
 }
 
 async function refreshSharedState() {
@@ -76,6 +76,10 @@ async function refreshSharedState() {
 }
 
 function queueSharedStateSave() {
+  if (!canEditMap()) {
+    setSyncStatus('Mode lihat saja');
+    return;
+  }
   const snapshot = {
     nodes: JSON.parse(JSON.stringify(nodes)),
     links: JSON.parse(JSON.stringify(links))
@@ -181,11 +185,12 @@ async function initializeSupabase() {
     authButton.textContent = 'Memuat...';
     setAuthMessage('Menghubungkan ke Supabase...', 'success');
     try {
-      const { error } = await supabaseClient.auth.signInWithPassword({
+      const { data: signInData, error } = await supabaseClient.auth.signInWithPassword({
         email: document.getElementById('auth-email').value.trim(),
         password: document.getElementById('auth-password').value
       });
       if (error) throw error;
+      setMapAccessRole('editor');
       setAuthMessage('Login berhasil, sedang memuat data peta...', 'success');
       await loadSharedState();
       setAuthMessage('', 'success');
@@ -203,6 +208,7 @@ async function initializeSupabase() {
       const { error } = await supabaseClient.auth.signOut();
       if (error) throw error;
       sharedStateReady = false;
+      setMapAccessRole('viewer');
       document.getElementById('btn-logout').hidden = true;
       document.getElementById('auth-gate').classList.remove('hidden');
       setAuthMessage('Anda sudah keluar.', 'success');
@@ -217,6 +223,7 @@ async function initializeSupabase() {
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
     if (data.session) {
+      setMapAccessRole('editor');
       await loadSharedState();
     } else {
       setAuthMessage('Masuk dengan akun yang sudah diundang.', 'success');
