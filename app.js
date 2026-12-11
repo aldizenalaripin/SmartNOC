@@ -1470,6 +1470,7 @@ function importCsv(text) {
 document.getElementById('file-import').addEventListener('change', (event) => {
   if (!canEditMap()) {
     event.target.value = '';
+    alert('Import hanya bisa dilakukan saat login sebagai editor.');
     return;
   }
   const file = event.target.files[0];
