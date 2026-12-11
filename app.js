@@ -30,6 +30,58 @@ let sharedSavePending = 0;
 let lastSharedRefresh = 0;
 let autoSaveEnabled = localStorage.getItem('smartolt_save_mode') === 'auto';
 let hasUnsavedChanges = false;
+let accessRole = 'viewer';
+
+function canEditMap() {
+  return accessRole === 'editor';
+}
+
+function setMapAccessRole(role) {
+  accessRole = role === 'editor' ? 'editor' : 'viewer';
+
+  const editSelectors = [
+    '#save-mode-select',
+    '#btn-save-state',
+    '#delete-all-type',
+    '#btn-delete-all-nodes',
+    'label[title^="Unduh Google Sheets"]',
+    '[data-mode="OLT"]',
+    '[data-mode="ODC"]',
+    '[data-mode="ODP"]',
+    '[data-mode="ROWSET"]',
+    '[data-mode="POLE"]',
+    '[data-mode="RUMAH"]',
+    '[data-mode="CABLE"]',
+    '[data-mode="CABLE_SELECT"]'
+  ];
+
+  document.querySelectorAll(editSelectors.join(',')).forEach((element) => {
+    element.hidden = !canEditMap();
+  });
+
+  document.querySelectorAll('#form-inspector-node input, #form-inspector-node select, #form-inspector-node textarea, #form-inspector-clients textarea, #insp-cable-type, #insp-cable-status, #btn-save-cable, #btn-delete-node, #btn-delete-cable, #btn-edit-cable-path').forEach((element) => {
+    element.disabled = !canEditMap();
+  });
+
+  if (!canEditMap()) {
+    currentMode = 'select';
+    document.querySelectorAll('.tool-btn').forEach((button) => {
+      button.classList.toggle('active', button.dataset.mode === 'select');
+    });
+    const toast = document.getElementById('mode-toast');
+    if (toast) {
+      toast.innerHTML = 'Mode: <strong>Lihat saja</strong> - Peta dapat dicari dan dilihat, tetapi tidak dapat diedit.';
+    }
+    cableStartNodeId = null;
+    cableDraftPath = [];
+    editingCablePath = false;
+    cableDraftLayer?.clearLayers();
+    cableEditLayer?.clearLayers();
+    setSyncStatus('Mode lihat saja');
+  }
+
+  renderMap?.();
+}
 
 function loadStoredArray(key) {
   try {
@@ -42,6 +94,10 @@ function loadStoredArray(key) {
 }
 
 function saveState(shouldFocus = true) {
+  if (!canEditMap()) {
+    setSyncStatus('Mode lihat saja');
+    return;
+  }
   hasUnsavedChanges = true;
   if (!autoSaveEnabled) {
     setSyncStatus('Perubahan belum disimpan');
@@ -54,6 +110,10 @@ function saveState(shouldFocus = true) {
 }
 
 function persistState(shouldFocus = true) {
+  if (!canEditMap()) {
+    setSyncStatus('Mode lihat saja');
+    return;
+  }
   try {
     localStorage.setItem(STORAGE_NODES, JSON.stringify(nodes));
     localStorage.setItem(STORAGE_LINKS, JSON.stringify(links));
@@ -490,7 +550,7 @@ function renderMap() {
     const isImpacted = impactedNodes.has(node.id);
     const marker = L.marker([Number(node.lat), Number(node.lon)], {
       icon: buildSmartIcon(node, isImpacted),
-      draggable: currentMode === 'select'
+      draggable: canEditMap() && currentMode === 'select'
     });
 
     marker.bindTooltip(
@@ -625,6 +685,7 @@ function addCablePathPoint(latlng) {
 }
 
 map.on('click', (event) => {
+  if (!canEditMap() && !['MEASURE', 'STREETVIEW'].includes(currentMode)) return;
   if (editingCablePath && selectedLinkIdx !== null) {
     addCablePathPoint(event.latlng);
     return;
@@ -728,6 +789,11 @@ document.getElementById('btn-clear-measure').addEventListener('click', () => {
 
 document.querySelectorAll('.tool-btn').forEach((button) => {
   button.addEventListener('click', () => {
+    if (!canEditMap() && button.dataset.mode !== 'select'
+      && button.dataset.mode !== 'MEASURE'
+      && button.dataset.mode !== 'STREETVIEW') {
+      return;
+    }
     document.querySelectorAll('.tool-btn').forEach((item) => item.classList.remove('active'));
     button.classList.add('active');
     currentMode = button.dataset.mode;
@@ -829,6 +895,7 @@ document.querySelectorAll('.inspector-tab').forEach((button) => {
 
 document.getElementById('form-inspector-node').addEventListener('submit', (event) => {
   event.preventDefault();
+  if (!canEditMap()) return;
   const node = nodes.find((item) => item.id === selectedNodeId);
   if (!node) return;
 
@@ -880,6 +947,7 @@ document.getElementById('form-inspector-node').addEventListener('submit', (event
 
 document.getElementById('form-inspector-clients').addEventListener('submit', (event) => {
   event.preventDefault();
+  if (!canEditMap()) return;
   const node = nodes.find((item) => item.id === selectedNodeId);
   if (!node || normalizeNodeType(node.type) !== 'ODP') {
     alert('ODP tidak ditemukan. Buka kembali detail ODP sebelum menyimpan nama client.');
@@ -894,6 +962,7 @@ document.getElementById('form-inspector-clients').addEventListener('submit', (ev
 });
 
 function deleteSelectedItem() {
+  if (!canEditMap()) return;
   if (selectedNodeId) {
     if (!confirm(`Hapus ${selectedNodeId} beserta jalur kabelnya?`)) return;
     nodes = nodes.filter((node) => node.id !== selectedNodeId);
@@ -1167,6 +1236,22 @@ function importKml(text) {
       .filter((element) => element.localName === name || element.nodeName.split(':').pop() === name);
   const firstByLocalName = (parent, name) => elementsByLocalName(parent, name)[0] || null;
 
+  const inferNodeType = (name) => {
+    const normalizedName = String(name || '').trim().toUpperCase();
+    if (/^(?:\[)?OLT(?:\]|[\s_-]|$)/.test(normalizedName)) return 'OLT';
+    if (/^(?:\[)?ODC(?:\]|[\s_-]|$)|\bODC\b|\bODC-/.test(normalizedName)) return 'ODC';
+    if (/^(?:\[)?ODP(?:\]|[\s_-]|$)|\bODP\b/.test(normalizedName)) return 'ODP';
+    if (/^(?:\[)?(?:ROWSET|CLOSURE|ROSET)(?:\]|[\s_-]|$)/.test(normalizedName)) return 'ROWSET';
+    if (/^(?:BN-|ST-|P-)/.test(normalizedName)) return 'POLE';
+    if (/^POP\b/.test(normalizedName)) return 'ODP';
+    if (/^(?:\[)?(?:POLE|TIANG)(?:\]|[\s_-]|$)|\b(?:POLE|TIANG)\b/.test(normalizedName)) return 'POLE';
+    if (/^(?:\[)?(?:RUMAH|HOUSE)(?:\]|[\s_-]|$)|\b(?:RUMAH|HOUSE)\b/.test(normalizedName)) return 'RUMAH';
+    return null;
+  };
+
+  const isIndonesianCoordinate = (lat, lon) =>
+    lat >= -11 && lat <= 6 && lon >= 95 && lon <= 141;
+
   if (elementsByLocalName(documentXml, 'parsererror').length) {
     throw new Error('Format KML tidak valid.');
   }
@@ -1186,11 +1271,14 @@ function importKml(text) {
       const lon = coordinates[0];
       const lat = coordinates[1];
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      if (!isIndonesianCoordinate(lat, lon)) return;
 
       const name = (firstByLocalName(placemark, 'name')?.textContent || '').trim();
       const match = name.match(/^\[(OLT|ODC|ODP|CLOSURE|ROWSET|POLE|RUMAH)\]\s+([^\s]+)/);
-      const type = normalizeNodeType(match?.[1] || 'ODP');
-      const candidateId = match?.[2] || (name && !/^untitled(?: placemark)?$/i.test(name) ? name : '');
+      const detectedType = inferNodeType(name);
+      const type = normalizeNodeType(match?.[1] || detectedType || 'RUMAH');
+      const candidateId = match?.[2]
+        || (name && !/^untitled(?: placemark)?$/i.test(name) ? name : '');
       let id = candidateId;
       if (!id) {
         let number = 1;
@@ -1380,6 +1468,10 @@ function importCsv(text) {
 }
 
 document.getElementById('file-import').addEventListener('change', (event) => {
+  if (!canEditMap()) {
+    event.target.value = '';
+    return;
+  }
   const file = event.target.files[0];
   if (!file) return;
   if (!confirm('Import akan mengganti seluruh pekerjaan lama. Lanjutkan?')) {
@@ -1455,6 +1547,7 @@ saveModeSelect.addEventListener('change', () => {
 });
 
 document.getElementById('btn-delete-all-nodes').addEventListener('click', () => {
+  if (!canEditMap()) return;
   const selectedType = document.getElementById('delete-all-type').value;
   const selectedNodes = nodes.filter((node) => normalizeNodeType(node.type) === selectedType);
   if (!selectedNodes.length) {
@@ -1471,6 +1564,7 @@ document.getElementById('btn-delete-all-nodes').addEventListener('click', () => 
 });
 
 window.addEventListener('paste', (event) => {
+  if (!canEditMap()) return;
   const text = event.clipboardData?.getData('text')?.trim();
   if (!text || !(text.startsWith('{') || text.startsWith('['))) return;
   if (!confirm('Data dari clipboard akan mengganti seluruh pekerjaan lama. Lanjutkan?')) return;
