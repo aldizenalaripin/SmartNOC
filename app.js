@@ -37,7 +37,7 @@ function canEditMap() {
 }
 
 function setMapAccessRole(role) {
-  accessRole = role === 'editor' ? 'editor' : 'viewer';
+  accessRole = role === 'viewer' ? 'viewer' : 'editor';
 
   const editSelectors = [
     '#save-mode-select',
@@ -93,7 +93,7 @@ function loadStoredArray(key) {
   }
 }
 
-function saveState(shouldFocus = true) {
+function saveState() {
   if (!canEditMap()) {
     setSyncStatus('Mode lihat saja');
     return;
@@ -102,14 +102,13 @@ function saveState(shouldFocus = true) {
   if (!autoSaveEnabled) {
     setSyncStatus('Perubahan belum disimpan');
     renderMap();
-    if (shouldFocus) focusMapOnNodes(nodes);
     updateSaveButton();
     return;
   }
-  persistState(shouldFocus);
+  persistState();
 }
 
-function persistState(shouldFocus = true) {
+function persistState() {
   if (!canEditMap()) {
     setSyncStatus('Mode lihat saja');
     return;
@@ -124,7 +123,6 @@ function persistState(shouldFocus = true) {
   }
   if (sharedStateReady) queueSharedStateSave();
   renderMap();
-  if (shouldFocus) focusMapOnNodes(nodes);
   updateSaveButton();
 }
 
