@@ -122,10 +122,10 @@
       <span>Jenis Kabel:</span>
       <select id="active-cable-type">
         <option value="Feeder">🔴 Feeder (24/48 Core)</option>
-        <option value="Distribusi" selected>🔵 Distribusi (12 Core)</option>
-        <option value="Distribusi" selected>⚪ Distribusi (6 Core)
-          <option value="Distribusi" selected>⚫ Distribusi (4 Core)
-        <option value="Dropcore">🔴 Dropcore (1 Core)</option>
+        <option value="Distribusi12" selected>🔵 Distribusi (12 Core)</option>
+        <option value="Distribusi6">⚪ Distribusi (6 Core)</option>
+        <option value="Distribusi4">⚫ Distribusi (4 Core)</option>
+        <option value="Dropcore">🟢 Dropcore (1 Core)</option>
       </select>
       <span class="cable-hint" id="cable-step-hint">Klik pin awal, titik jalan, lalu pin tujuan...</span>
       <button type="button" id="btn-cancel-cable" class="btn-mini">Batal</button>
@@ -135,7 +135,9 @@
       <label for="bulk-cable-type">Ubah tipe pilihan menjadi:</label>
       <select id="bulk-cable-type">
         <option value="Feeder">Feeder (Merah)</option>
-        <option value="Distribusi" selected>Distribusi (Biru)</option>
+        <option value="Distribusi12" selected>Distribusi 12 Core (Biru)</option>
+        <option value="Distribusi6">Distribusi 6 Core (Putih)</option>
+        <option value="Distribusi4">Distribusi 4 Core (Hitam)</option>
         <option value="Dropcore">Dropcore (Hijau)</option>
       </select>
       <span id="bulk-cable-count">0 kabel dipilih</span>
@@ -258,7 +260,9 @@
         <label>Tipe Kabel</label>
         <select id="insp-cable-type">
           <option value="Feeder">Feeder (Merah)</option>
-          <option value="Distribusi">Distribusi (Biru)</option>
+          <option value="Distribusi12">Distribusi 12 Core (Biru)</option>
+          <option value="Distribusi6">Distribusi 6 Core (Putih)</option>
+          <option value="Distribusi4">Distribusi 4 Core (Hitam)</option>
           <option value="Dropcore">Dropcore (Hijau)</option>
         </select>
 
@@ -287,7 +291,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261212-3"></script>
-  <script src="supabase-integration.js?v=20261212-3"></script>
+  <script src="app.js?v=20261212-4"></script>
+  <script src="supabase-integration.js?v=20261212-4"></script>
 </body>
 </html>
