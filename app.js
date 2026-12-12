@@ -4,6 +4,28 @@
 const STORAGE_NODES = 'smartolt_nodes';
 const STORAGE_LINKS = 'smartolt_links';
 const NODE_TYPES = ['OLT', 'ODC', 'ODP', 'ROWSET', 'POLE', 'RUMAH'];
+const CABLE_TYPES = ['Feeder', 'Distribusi12', 'Distribusi6', 'Distribusi4', 'Dropcore'];
+
+function normalizeCableType(type) {
+  const value = String(type || '').trim();
+  if (value === 'Distribusi' || /^Distribusi\s*12/i.test(value)) return 'Distribusi12';
+  if (/^Distribusi\s*6/i.test(value)) return 'Distribusi6';
+  if (/^Distribusi\s*4/i.test(value)) return 'Distribusi4';
+  if (value === 'Feeder') return 'Feeder';
+  if (value === 'Dropcore') return 'Dropcore';
+  return CABLE_TYPES.includes(type) ? type : 'Distribusi12';
+}
+
+function getCableTypeLabel(type) {
+  const normalizedType = normalizeCableType(type);
+  return {
+    Feeder: 'Feeder',
+    Distribusi12: 'Distribusi 12 Core',
+    Distribusi6: 'Distribusi 6 Core',
+    Distribusi4: 'Distribusi 4 Core',
+    Dropcore: 'Dropcore'
+  }[normalizedType];
+}
 
 function normalizeNodeType(type) {
   return type === 'CLOSURE' ? 'ROWSET' : type;
@@ -500,7 +522,13 @@ function renderMap() {
   const nodeMap = Object.fromEntries(nodes.map((node) => [node.id, node]));
 
   let totalMeters = 0;
-  const cablePalette = { Feeder: '#ef4444', Distribusi: '#38bdf8', Dropcore: '#10b981' };
+  const cablePalette = {
+    Feeder: '#ef4444',
+    Distribusi12: '#38bdf8',
+    Distribusi6: '#ffffff',
+    Distribusi4: '#111827',
+    Dropcore: '#10b981'
+  };
 
   links.forEach((link, index) => {
     const source = nodeMap[link.source];
@@ -511,6 +539,7 @@ function renderMap() {
     const distance = getPathDistance(path);
     if (Number.isFinite(distance)) totalMeters += distance;
 
+    link.type = normalizeCableType(link.type);
     const isCut = link.status === 'CUT';
     const isBulkSelected = selectedCableIndices.has(index);
     const polyline = L.polyline(path, {
@@ -520,7 +549,7 @@ function renderMap() {
     });
 
     polyline.bindTooltip(
-      `${isCut ? 'PUTUS: ' : ''}[${escapeHtml(link.type)}] ${escapeHtml(source.id)} -> ${escapeHtml(target.id)} (${distance.toFixed(1)} m)`
+      `${isCut ? 'PUTUS: ' : ''}[${escapeHtml(getCableTypeLabel(link.type))}] ${escapeHtml(source.id)} -> ${escapeHtml(target.id)} (${distance.toFixed(1)} m)`
     );
     polyline.on('click', (event) => {
       L.DomEvent.stopPropagation(event);
@@ -635,7 +664,7 @@ function renderCablePathHandles(index) {
       if (line) {
         line.setLatLngs(path);
         line.setTooltipContent(
-          `${link.status === 'CUT' ? 'PUTUS: ' : ''}[${escapeHtml(link.type)}] `
+          `${link.status === 'CUT' ? 'PUTUS: ' : ''}[${escapeHtml(getCableTypeLabel(link.type))}] `
           + `${escapeHtml(source.id)} -> ${escapeHtml(target.id)} (${distance.toFixed(1)} m)`
         );
       }
@@ -743,11 +772,12 @@ function handleCableClick(node) {
   );
   if (duplicateIndex >= 0) {
     links[duplicateIndex].path = serializeCablePath(completedPath);
+    links[duplicateIndex].type = normalizeCableType(document.getElementById('active-cable-type').value);
   } else {
     links.push({
       source: cableStartNodeId,
       target: node.id,
-      type: document.getElementById('active-cable-type').value,
+      type: normalizeCableType(document.getElementById('active-cable-type').value),
       status: 'OK',
       path: serializeCablePath(completedPath)
     });
@@ -1017,7 +1047,7 @@ function openCableInspector(index, distance) {
   document.getElementById('insp-title').textContent = `${link.source} -> ${link.target}`;
   document.getElementById('cable-route-text').textContent = `${link.source} ke ${link.target}`;
   updateCableInspectorDistance(distance);
-  document.getElementById('insp-cable-type').value = link.type || 'Distribusi';
+  document.getElementById('insp-cable-type').value = normalizeCableType(link.type);
   document.getElementById('insp-cable-status').value = link.status || 'OK';
 }
 
@@ -1039,7 +1069,7 @@ document.getElementById('btn-edit-cable-path').addEventListener('click', (event)
 
 document.getElementById('btn-save-cable').addEventListener('click', () => {
   if (selectedLinkIdx === null || !links[selectedLinkIdx]) return;
-  links[selectedLinkIdx].type = document.getElementById('insp-cable-type').value;
+  links[selectedLinkIdx].type = normalizeCableType(document.getElementById('insp-cable-type').value);
   links[selectedLinkIdx].status = document.getElementById('insp-cable-status').value;
   saveState(false);
 });
@@ -1054,7 +1084,7 @@ document.getElementById('btn-apply-bulk-cable-type').addEventListener('click', (
 
   const cableType = document.getElementById('bulk-cable-type').value;
   selectedIndices.forEach((index) => {
-    links[index].type = cableType;
+    links[index].type = normalizeCableType(cableType);
   });
   selectedCableIndices.clear();
   saveState(false);
@@ -1154,7 +1184,7 @@ document.getElementById('btn-export-kml').addEventListener('click', () => {
     const source = mapById[link.source];
     const target = mapById[link.target];
     if (source && target) {
-      body += `<Placemark><name>${escapeXml(`${link.type}: ${source.id}-${target.id}`)}</name>`
+      body += `<Placemark><name>${escapeXml(`${getCableTypeLabel(link.type)}: ${source.id}-${target.id}`)}</name>`
         + `<LineString><tessellate>1</tessellate><coordinates>`
         + `${getCablePath(link, source, target).map((point) => `${point.lng},${point.lat},0`).join(' ')}`
         + '</coordinates></LineString></Placemark>';
@@ -1196,7 +1226,7 @@ function mergeNodesAndLinks(importedNodes, importedLinks) {
   importedLinks.forEach((link) => {
     if (!link || !knownIds.has(link.source) || !knownIds.has(link.target)) return;
     const status = link.status === 'CUT' ? 'CUT' : 'OK';
-    const type = ['Feeder', 'Distribusi', 'Dropcore'].includes(link.type) ? link.type : 'Distribusi';
+    const type = normalizeCableType(link.type);
     const key = `${link.source}|${link.target}|${type}|${status}`;
     if (!linkKeys.has(key)) {
       linkKeys.add(key);
@@ -1322,11 +1352,16 @@ function importKml(text) {
     const targetId = pointIdByCoordinates.get(`${targetLat},${targetLon}`);
     if (sourceId && targetId) {
       const label = firstByLocalName(placemark, 'name')?.textContent || '';
-      const typeMatch = label.match(/^(Feeder|Distribusi|Dropcore)/);
+      const typeMatch = label.match(/^(Feeder|Distribusi\s*(12|6|4)\s*Core|Distribusi|Dropcore)/i);
+      let importedType = 'Distribusi12';
+      if (/^Feeder/i.test(typeMatch?.[0] || '')) importedType = 'Feeder';
+      else if (/Distribusi\s*6/i.test(typeMatch?.[0] || '')) importedType = 'Distribusi6';
+      else if (/Distribusi\s*4/i.test(typeMatch?.[0] || '')) importedType = 'Distribusi4';
+      else if (/^Dropcore/i.test(typeMatch?.[0] || '')) importedType = 'Dropcore';
       importedLinks.push({
         source: sourceId,
         target: targetId,
-        type: typeMatch?.[1] || 'Distribusi',
+        type: importedType,
         status: 'OK',
         path: pairs.map(([lon, lat]) => ({ lat, lon }))
       });
@@ -1427,7 +1462,7 @@ function importCsv(text) {
       importedLinks.push({
         source,
         target,
-        type: getValue(record, 'cableType') || 'Distribusi',
+        type: normalizeCableType(getValue(record, 'cableType')),
         status: getValue(record, 'cableStatus').toUpperCase() === 'CUT' ? 'CUT' : 'OK'
       });
       return;
