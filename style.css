@@ -945,7 +945,8 @@ label.nav-btn:focus-within {
   grid-template-columns: minmax(245px, 0.85fr) minmax(270px, 1fr) minmax(230px, 1fr);
   grid-template-areas:
     "actions dashboard dashboard"
-    "cable canvas save";
+    "cable canvas save"
+    "files files files";
   align-items: center;
   gap: 6px 14px;
   padding: 7px 12px;
@@ -1090,6 +1091,19 @@ label.nav-btn:focus-within {
   color: #cbd5e1;
   font-size: 0.7rem;
   font-weight: 700;
+}
+
+.lab-file-controls {
+  grid-area: files;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lab-file-controls .lab-btn {
+  height: 30px;
+  padding: 0 9px;
+  font-size: 0.72rem;
 }
 
 .lab-save-controls select {
@@ -1529,7 +1543,8 @@ label.nav-btn:focus-within {
     grid-template-areas:
       "actions cable"
       "dashboard dashboard"
-      "canvas save";
+      "canvas save"
+      "files files";
   }
 
   .lab-dashboard-controls,
@@ -1554,7 +1569,8 @@ label.nav-btn:focus-within {
       "cable"
       "dashboard"
       "canvas"
-      "save";
+      "save"
+      "files";
     gap: 6px;
     padding: 8px 10px;
   }
@@ -1574,7 +1590,8 @@ label.nav-btn:focus-within {
   .lab-dashboard-controls,
   .lab-board-size-controls,
   .lab-save-controls,
-  .lab-cable-status-controls {
+  .lab-cable-status-controls,
+  .lab-file-controls {
     flex-wrap: wrap;
   }
 
@@ -1905,7 +1922,8 @@ html[data-theme="light"] .lab-btn-active {
 html[data-theme="light"] .lab-dashboard-controls,
 html[data-theme="light"] .lab-board-size-controls,
 html[data-theme="light"] .lab-save-controls,
-html[data-theme="light"] .lab-cable-status-controls {
+html[data-theme="light"] .lab-cable-status-controls,
+html[data-theme="light"] .lab-file-controls {
   color: #475569;
 }
 
