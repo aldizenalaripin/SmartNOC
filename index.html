@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261217-23" />
+  <link rel="stylesheet" href="style.css?v=20261217-29" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -309,47 +309,51 @@
 
   <section class="network-lab hidden" id="network-lab" aria-label="Network Lab">
     <div class="lab-toolbar">
-      <div class="lab-toolbar-actions">
-        <button type="button" class="lab-btn lab-btn-primary" id="lab-add-device">Tambah perangkat</button>
-        <button type="button" class="lab-btn" id="lab-add-cable">Tambah kabel</button>
-        <button type="button" class="lab-btn" id="lab-paste-device" disabled title="Tempel perangkat yang disalin (Ctrl+V)">Tempel</button>
+      <div class="lab-toolbar-row lab-toolbar-row-primary">
+        <div class="lab-toolbar-actions">
+          <button type="button" class="lab-btn lab-btn-primary" id="lab-add-device" title="Tambah perangkat">+ Perangkat</button>
+          <button type="button" class="lab-btn" id="lab-add-cable" title="Tambah kabel">+ Kabel</button>
+          <button type="button" class="lab-btn" id="lab-paste-device" disabled title="Tempel perangkat yang disalin (Ctrl+V)">Tempel</button>
+        </div>
+        <div class="lab-dashboard-controls">
+          <label for="lab-dashboard-select">Dashboard</label>
+          <select id="lab-dashboard-select" aria-label="Pilih dashboard wisata" title="Pilih dashboard wisata"></select>
+          <button type="button" class="lab-btn" id="lab-add-dashboard" title="Tambah wisata">+ Wisata</button>
+          <button type="button" class="lab-btn" id="lab-rename-dashboard" title="Ganti nama dashboard">Nama</button>
+          <button type="button" class="lab-btn lab-dashboard-delete" id="lab-delete-dashboard" title="Hapus dashboard">Hapus</button>
+        </div>
       </div>
-      <div class="lab-cable-status-controls">
-        <label for="lab-cable-status">Aksi kabel</label>
-        <select id="lab-cable-status" aria-label="Pilih aksi kabel">
-          <option value="connected">Terhubung</option>
-          <option value="broken">Putus</option>
-          <option value="delete">Hapus kabel</option>
-        </select>
-        <button type="button" class="lab-btn" id="lab-toggle-cable-status" aria-pressed="false" title="Pilih aksi, lalu klik kabel">Pilih kabel</button>
-      </div>
-      <div class="lab-dashboard-controls">
-        <label for="lab-dashboard-select">Dashboard wisata</label>
-        <select id="lab-dashboard-select" aria-label="Pilih dashboard wisata"></select>
-        <button type="button" class="lab-btn" id="lab-add-dashboard">Tambah wisata</button>
-        <button type="button" class="lab-btn" id="lab-rename-dashboard">Ganti nama</button>
-        <button type="button" class="lab-btn lab-dashboard-delete" id="lab-delete-dashboard">Hapus</button>
-      </div>
-      <div class="lab-board-size-controls">
-        <label for="lab-canvas-width">Canvas</label>
-        <input id="lab-canvas-width" type="number" min="800" max="20000" step="100" aria-label="Lebar canvas" />
-        <span>×</span>
-        <input id="lab-canvas-height" type="number" min="600" max="20000" step="100" aria-label="Tinggi canvas" />
-        <button type="button" class="lab-btn" id="lab-apply-canvas-size">Atur ukuran</button>
-      </div>
-      <div class="lab-save-controls">
-        <label for="lab-save-mode">Simpan progres</label>
-        <select id="lab-save-mode" aria-label="Mode simpan progres" title="Simpan di browser ini; gunakan Backup File untuk salinan terpisah">
-          <option value="manual" selected>Manual</option>
-          <option value="auto">Otomatis</option>
-        </select>
-        <button type="button" class="lab-btn" id="lab-save-button" disabled>Simpan</button>
-        <span class="lab-save-status" id="lab-save-status" role="status" aria-live="polite" hidden></span>
-      </div>
-      <div class="lab-file-controls">
-        <button type="button" class="lab-btn" id="lab-export-backup" title="Unduh backup semua dashboard Network Lab">💾 Backup File</button>
-        <label class="lab-btn" for="lab-import-backup">📂 Pulihkan File</label>
-        <input type="file" id="lab-import-backup" accept=".json,application/json" hidden />
+      <div class="lab-toolbar-row lab-toolbar-row-secondary">
+        <div class="lab-cable-status-controls">
+          <label for="lab-cable-status">Kabel</label>
+          <select id="lab-cable-status" aria-label="Pilih aksi kabel" title="Pilih aksi kabel">
+            <option value="connected">Terhubung</option>
+            <option value="broken">Putus</option>
+            <option value="delete">Hapus kabel</option>
+          </select>
+          <button type="button" class="lab-btn" id="lab-toggle-cable-status" aria-pressed="false" title="Pilih aksi, lalu klik kabel">Pilih</button>
+        </div>
+        <div class="lab-board-size-controls">
+          <label for="lab-canvas-width">Canvas</label>
+          <input id="lab-canvas-width" type="number" min="800" max="20000" step="100" aria-label="Lebar canvas" />
+          <span>×</span>
+          <input id="lab-canvas-height" type="number" min="600" max="20000" step="100" aria-label="Tinggi canvas" />
+          <button type="button" class="lab-btn" id="lab-apply-canvas-size" title="Atur ukuran canvas">Atur</button>
+        </div>
+        <div class="lab-save-controls">
+          <label for="lab-save-mode">Simpan</label>
+          <select id="lab-save-mode" aria-label="Mode simpan progres" title="Simpan di browser ini; gunakan Backup File untuk salinan terpisah">
+            <option value="manual" selected>Manual</option>
+            <option value="auto">Otomatis</option>
+          </select>
+          <button type="button" class="lab-btn" id="lab-save-button" aria-label="Simpan progres sekarang" title="Simpan progres" disabled>💾</button>
+          <span class="lab-save-status" id="lab-save-status" role="status" aria-live="polite" hidden></span>
+        </div>
+        <div class="lab-file-controls">
+          <button type="button" class="lab-btn" id="lab-export-backup" title="Unduh backup semua dashboard Network Lab">💾 Backup</button>
+          <label class="lab-btn" for="lab-import-backup" title="Pulihkan backup Network Lab dari file">📂 Pulihkan</label>
+          <input type="file" id="lab-import-backup" accept=".json,application/json" hidden />
+        </div>
       </div>
       <div class="lab-device-menu hidden" id="lab-device-menu">
         <button type="button" data-device="PC">💻 PC</button>
@@ -469,7 +473,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261217-36"></script>
+  <script src="app.js?v=20261217-38"></script>
   <script src="supabase-integration.js?v=20261212-4"></script>
 </body>
 </html>
