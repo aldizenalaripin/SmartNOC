@@ -1633,6 +1633,7 @@ document.getElementById('btn-delete-all-nodes').addEventListener('click', () => 
 
 window.addEventListener('paste', (event) => {
   if (!canEditMap()) return;
+  if (!networkLabSection.classList.contains('hidden')) return;
   const text = event.clipboardData?.getData('text')?.trim();
   if (!text || !(text.startsWith('{') || text.startsWith('['))) return;
   if (!confirm('Data dari clipboard akan mengganti seluruh pekerjaan lama. Lanjutkan?')) return;
@@ -1747,6 +1748,8 @@ let editingLabDevice = null;
 let labDashboards = [];
 let activeLabDashboardId = '';
 let labZoom = DEFAULT_LAB_ZOOM;
+let labDeviceClipboard = null;
+let labPasteCount = 0;
 let labPanPointerId = null;
 let labPanStartX = 0;
 let labPanStartY = 0;
@@ -1828,6 +1831,11 @@ labSaveModeSelect.addEventListener('change', () => {
 
 document.getElementById('lab-save-button').addEventListener('click', () => {
   if (hasUnsavedLabChanges) saveLabState();
+});
+
+document.getElementById('lab-paste-device').addEventListener('click', pasteLabDevice);
+document.getElementById('lab-copy-device').addEventListener('click', () => {
+  if (editingLabDevice) copyLabDevice(editingLabDevice);
 });
 
 labPortSelectForm.addEventListener('submit', (event) => {
@@ -1947,7 +1955,7 @@ function saveLabState() {
       labUndoSnapshots.set(activeDashboard.id, JSON.stringify(activeDashboard));
     }
     hasUnsavedLabChanges = false;
-    updateLabSaveControls();
+    updateLabSaveControls('Progres tersimpan di browser ini');
   } catch (error) {
     console.error('Gagal menyimpan konfigurasi Network Lab.', error);
     updateLabSaveControls('Gagal menyimpan progres', true);
@@ -2030,6 +2038,101 @@ function createEmptyLabDashboard(name) {
     cables: []
   };
 }
+
+function validateLabBackup(data) {
+  if (!data || data.format !== 'smartnoc-network-lab' || data.version !== 1
+    || !Array.isArray(data.dashboards) || data.dashboards.length === 0
+    || typeof data.activeDashboardId !== 'string') {
+    throw new Error('Format backup Network Lab tidak valid.');
+  }
+
+  const dashboardIds = new Set();
+  data.dashboards.forEach((dashboard) => {
+    if (!dashboard || typeof dashboard.id !== 'string' || !dashboard.id
+      || typeof dashboard.name !== 'string' || !dashboard.name.trim()
+      || !Array.isArray(dashboard.devices) || !Array.isArray(dashboard.cables)
+      || (dashboard.canvasWidth !== undefined
+        && (!Number.isFinite(Number(dashboard.canvasWidth)) || Number(dashboard.canvasWidth) <= 0))
+      || (dashboard.canvasHeight !== undefined
+        && (!Number.isFinite(Number(dashboard.canvasHeight)) || Number(dashboard.canvasHeight) <= 0))
+      || (dashboard.zoom !== undefined && !Number.isFinite(Number(dashboard.zoom)))) {
+      throw new Error('Backup berisi dashboard dengan data tidak lengkap.');
+    }
+    if (dashboardIds.has(dashboard.id)) {
+      throw new Error('Backup berisi ID dashboard yang duplikat.');
+    }
+    dashboardIds.add(dashboard.id);
+
+    const deviceIds = new Set();
+    dashboard.devices.forEach((device) => {
+      if (!device || !/^lab-device-\d+$/.test(device.id)
+        || !Object.prototype.hasOwnProperty.call(labDeviceTemplates, device.type)
+        || !Number.isFinite(Number(device.left)) || Number(device.left) < 0
+        || !Number.isFinite(Number(device.top)) || Number(device.top) < 0
+        || (device.config !== undefined && (!device.config || typeof device.config !== 'object' || Array.isArray(device.config)))) {
+        throw new Error(`Backup berisi perangkat yang tidak valid di dashboard "${dashboard.name}".`);
+      }
+      if (deviceIds.has(device.id)) {
+        throw new Error(`Backup berisi ID perangkat duplikat di dashboard "${dashboard.name}".`);
+      }
+      deviceIds.add(device.id);
+    });
+
+    dashboard.cables.forEach((cable) => {
+      if (!cable || !['RJ45', 'FO1'].includes(cable.type)
+        || !deviceIds.has(cable.start) || !deviceIds.has(cable.end)) {
+        throw new Error(`Backup berisi kabel yang tidak valid di dashboard "${dashboard.name}".`);
+      }
+    });
+  });
+
+  if (!dashboardIds.has(data.activeDashboardId)) {
+    throw new Error('Dashboard aktif tidak ditemukan di dalam backup.');
+  }
+}
+
+document.getElementById('lab-export-backup').addEventListener('click', () => {
+  captureActiveLabDashboard();
+  const backup = {
+    format: 'smartnoc-network-lab',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    activeDashboardId: activeLabDashboardId,
+    dashboards: labDashboards
+  };
+  const date = new Date().toISOString().slice(0, 10);
+  downloadBlob(JSON.stringify(backup, null, 2), `smartnoc-network-lab-${date}.json`, 'application/json');
+});
+
+document.getElementById('lab-import-backup').addEventListener('change', (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const backup = JSON.parse(String(reader.result || ''));
+      validateLabBackup(backup);
+      if (!window.confirm('Pulihkan backup ini? Semua dashboard Network Lab saat ini akan diganti.')) return;
+      labDashboards = JSON.parse(JSON.stringify(backup.dashboards));
+      activeLabDashboardId = backup.activeDashboardId;
+      loadLabDashboard(getActiveLabDashboard());
+      markLabChanged();
+      if (!labAutoSaveEnabled) {
+        updateLabSaveControls('Backup dimuat; klik Simpan untuk menyimpan perubahan');
+      }
+    } catch (error) {
+      console.error('Gagal memulihkan backup Network Lab.', error);
+      alert(`Backup Network Lab gagal dipulihkan: ${error.message}`);
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.onerror = () => {
+    alert('File backup Network Lab tidak dapat dibaca.');
+    event.target.value = '';
+  };
+  reader.readAsText(file);
+});
 
 document.getElementById('lab-add-dashboard').addEventListener('click', () => {
   const name = window.prompt('Masukkan nama wisata untuk dashboard baru:', 'Wisata Baru');
@@ -2126,8 +2229,8 @@ function updateLabSaveControls(message = null, isError = false) {
   const status = document.getElementById('lab-save-status');
   if (!saveButton || !status) return;
   saveButton.disabled = !hasUnsavedLabChanges;
-  status.textContent = isError ? message || 'Gagal menyimpan progres' : '';
-  status.hidden = !isError;
+  status.textContent = message || '';
+  status.hidden = !message;
   status.classList.toggle('error', isError);
 }
 
@@ -2181,6 +2284,23 @@ window.addEventListener('keydown', (event) => {
   if (target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
   event.preventDefault();
   undoLabChange();
+});
+
+window.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey
+    || document.getElementById('network-lab').classList.contains('hidden')) return;
+  const key = event.key.toLowerCase();
+  const target = event.target instanceof Element ? event.target : null;
+  if (key === 'c' && labDeviceDialog.open && editingLabDevice) {
+    if (target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+    event.preventDefault();
+    copyLabDevice(editingLabDevice);
+    return;
+  }
+  if (key !== 'v' || !labDeviceClipboard || labDeviceDialog.open || labPortSelectDialog.open
+    || target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+  event.preventDefault();
+  pasteLabDevice();
 });
 
 function getLabDeviceDisplayName(type, config, fallbackName) {
@@ -2273,6 +2393,40 @@ function createLabDevice(type, left = null, top = null, customName = null, confi
   return device;
 }
 
+function copyLabDevice(device) {
+  if (!device) return;
+  labDeviceClipboard = {
+    type: device.dataset.deviceType,
+    name: device.dataset.customName,
+    iconScale: Number(device.dataset.iconScale) || 1,
+    left: Number.parseFloat(device.style.left) || 0,
+    top: Number.parseFloat(device.style.top) || 0,
+    config: JSON.parse(JSON.stringify(device.labConfig || {}))
+  };
+  labPasteCount = 0;
+  document.getElementById('lab-paste-device').disabled = false;
+  updateLabSaveControls('Perangkat disalin; gunakan Tempel atau Ctrl+V');
+}
+
+function pasteLabDevice() {
+  if (!labDeviceClipboard || !getActiveLabDashboard()) return;
+  labPasteCount += 1;
+  const offset = labPasteCount * 40;
+  createLabDevice(
+    labDeviceClipboard.type,
+    labDeviceClipboard.left + offset,
+    labDeviceClipboard.top + offset,
+    labDeviceClipboard.name,
+    JSON.parse(JSON.stringify(labDeviceClipboard.config)),
+    null,
+    true,
+    labDeviceClipboard.iconScale
+  );
+  updateLabSaveControls(labAutoSaveEnabled
+    ? 'Perangkat ditempel dan tersimpan'
+    : 'Perangkat ditempel; klik Simpan');
+}
+
 function renderLabPortMappings(count, mappings = [], deviceType = '', defaultSide = 'A') {
   const container = document.getElementById('lab-port-mappings');
   const portCount = Math.max(1, Math.min(64, Number.parseInt(count, 10) || 1));
@@ -2331,6 +2485,7 @@ function openLabDeviceDialog(type, device = null) {
   deviceSubtypeField.required = isSwitchOrConverter;
   deviceSubtypeField.disabled = !isSwitchOrConverter;
   document.getElementById('lab-delete-device').classList.toggle('hidden', !device);
+  document.getElementById('lab-copy-device').classList.toggle('hidden', !device);
   title.textContent = device ? 'Edit konfigurasi perangkat' : `Tambah ${labDeviceTemplates[type].name}`;
   labDeviceForm.reset();
   const config = device?.labConfig || {};
