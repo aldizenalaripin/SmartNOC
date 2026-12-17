@@ -31,7 +31,7 @@ body {
 /* --- TOP NAVBAR SMARTOLT --- */
 .smart-navbar {
   height: 54px;
-  background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
+  background: linear-gradient(90deg, #0b1f3a 0%, #12315b 100%);
   border-bottom: 1px solid var(--nav-border);
   display: flex;
   align-items: center;
@@ -128,11 +128,86 @@ body {
   color: var(--accent-blue);
 }
 
+.app-sidebar {
+  position: fixed;
+  top: 54px;
+  bottom: 0;
+  left: 0;
+  width: 64px;
+  z-index: 1050;
+  padding: 16px 6px;
+  background: #0b1f3a;
+  border-right: 1px solid var(--nav-border);
+}
+
+.sidebar-section-label,
+.sidebar-menu span:last-child {
+  display: none;
+}
+
+.sidebar-menu {
+  width: 100%;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #cbd5e1;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-menu:hover {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+.sidebar-menu.active {
+  background: #1d4ed8;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+.sidebar-menu-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 1.1rem;
+}
+
+.sidebar-menu strong,
+.sidebar-menu small {
+  display: block;
+}
+
+.sidebar-menu strong {
+  font-size: 0.86rem;
+}
+
+.sidebar-menu small {
+  margin-top: 3px;
+  color: #94a3b8;
+  font-size: 0.72rem;
+}
+
+.sidebar-menu.active small {
+  color: #dbeafe;
+}
+
 /* --- WORKSPACE & PETA --- */
 .workspace {
   flex: 1;
   position: relative;
-  width: 100%;
+  width: calc(100% - 64px);
+  margin-left: 64px;
   height: calc(100vh - 54px);
 }
 
@@ -841,6 +916,677 @@ label.nav-btn:focus-within {
   background: #fff5f5 !important;
 }
 
+.network-lab {
+  position: fixed;
+  top: 54px;
+  right: 0;
+  bottom: 0;
+  left: 64px;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.network-lab.hidden,
+.lab-device-menu.hidden {
+  display: none;
+}
+
+.lab-nav-hidden {
+  display: none !important;
+}
+
+.lab-toolbar {
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(245px, 0.85fr) minmax(270px, 1fr) minmax(230px, 1fr);
+  grid-template-areas:
+    "actions dashboard dashboard"
+    "cable canvas save";
+  align-items: center;
+  gap: 6px 14px;
+  padding: 7px 12px;
+  background: #0b1f3a;
+  border-bottom: 1px solid #29466b;
+  flex: 0 0 auto;
+}
+
+.lab-toolbar-actions {
+  grid-area: actions;
+  display: flex;
+  gap: 6px;
+}
+
+.lab-toolbar .lab-btn {
+  height: 30px;
+  padding: 0 9px;
+  font-size: 0.72rem;
+}
+
+.lab-cable-status-controls {
+  grid-area: cable;
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  color: #cbd5e1;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.lab-cable-status-controls select {
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid #385578;
+  border-radius: 7px;
+  background: #10294a;
+  color: #f8fafc;
+  font: inherit;
+}
+
+.lab-btn {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid #385578;
+  border-radius: 20px;
+  background: #17365f;
+  color: #e2e8f0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lab-btn-primary {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.lab-btn-active {
+  border-color: #ef4444;
+  background: #b91c1c;
+  color: #fff;
+}
+
+.lab-dashboard-controls,
+.lab-board-size-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #cbd5e1;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.lab-dashboard-controls label,
+.lab-board-size-controls label,
+.lab-cable-status-controls label,
+.lab-save-controls label {
+  white-space: nowrap;
+}
+
+.lab-dashboard-controls {
+  grid-area: dashboard;
+}
+
+.lab-board-size-controls {
+  grid-area: canvas;
+  justify-self: start;
+}
+
+.lab-dashboard-controls select,
+.lab-board-size-controls input {
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid #385578;
+  border-radius: 7px;
+  background: #10294a;
+  color: #f8fafc;
+  font: inherit;
+}
+
+.lab-dashboard-controls select {
+  width: min(112px, 12vw);
+}
+
+.lab-board-size-controls input {
+  width: 60px;
+}
+
+.lab-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lab-board-size-controls .lab-btn,
+.lab-dashboard-controls .lab-btn {
+  height: 30px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.lab-dashboard-controls .lab-btn {
+  padding: 0 6px;
+  font-size: 0.68rem;
+}
+
+.lab-dashboard-delete {
+  color: #b91c1c;
+}
+
+.lab-dashboard-delete:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lab-save-controls {
+  grid-area: save;
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  color: #cbd5e1;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.lab-save-controls select {
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid #385578;
+  border-radius: 7px;
+  background: #10294a;
+  color: #f8fafc;
+  font: inherit;
+}
+
+.lab-save-controls .lab-btn {
+  height: 30px;
+  padding: 0 9px;
+}
+
+.lab-save-controls .lab-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.lab-save-status {
+  color: #94a3b8;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.66rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.lab-save-status.error {
+  color: #dc2626;
+}
+
+.lab-device-menu {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  z-index: 20;
+  display: grid;
+  width: 170px;
+  padding: 6px;
+  border: 1px solid #385578;
+  border-radius: 10px;
+  background: #10294a;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+
+.lab-device-menu button {
+  height: 38px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  padding: 0 10px;
+}
+
+.lab-device-menu button:hover {
+  background: #1e3a5f;
+}
+
+.lab-menu-device-image {
+  width: 34px;
+  height: 28px;
+  display: inline-block;
+  margin-right: 7px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+
+.lab-menu-label {
+  margin: 5px 10px 2px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lab-cable-menu {
+  position: absolute;
+  top: 56px;
+  left: 150px;
+  z-index: 21;
+  display: grid;
+  width: 210px;
+  padding: 6px;
+  border: 1px solid #385578;
+  border-radius: 10px;
+  background: #10294a;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+
+.lab-cable-menu.hidden {
+  display: none;
+}
+
+.lab-cable-menu button {
+  height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  padding: 0 10px;
+}
+
+.lab-cable-menu button:hover {
+  background: #1e3a5f;
+}
+
+.lab-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  overflow: auto;
+  cursor: grab;
+  background: #1e293b;
+}
+
+.lab-canvas.lab-panning,
+.lab-canvas.lab-panning * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.lab-board {
+  position: relative;
+  width: 2400px;
+  height: 1800px;
+  background-color: #0f172a;
+  background-image: radial-gradient(#334155 0.7px, transparent 0.7px);
+  background-size: 18px 18px;
+}
+
+.lab-cable-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.lab-cable-port-label {
+  fill: #f8fafc;
+  stroke: #0f172a;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 800;
+}
+
+.lab-device {
+  position: absolute;
+  width: 150px;
+  min-height: 88px;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  user-select: none;
+  cursor: grab;
+  z-index: 3;
+}
+
+.lab-device:hover,
+.lab-device.selected {
+  border-color: #60a5fa;
+  background: rgba(30, 58, 95, 0.78);
+}
+
+.lab-device-icon {
+  width: var(--lab-device-width, 96px);
+  height: var(--lab-device-height, 68px);
+  display: grid;
+  place-items: center;
+  position: relative;
+  font-size: var(--lab-device-font-size, 44px);
+  line-height: 1;
+}
+
+.lab-device-art {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: var(--lab-device-font-size, 44px);
+}
+
+.lab-device-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.lab-device-resize {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 1px solid #60a5fa;
+  border-radius: 50%;
+  background: #0b1f3a;
+  color: #fff;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: nwse-resize;
+  opacity: 0.55;
+  touch-action: none;
+}
+
+.lab-device:hover .lab-device-resize,
+.lab-device.selected .lab-device-resize,
+.lab-device-resize:focus-visible {
+  opacity: 1;
+}
+
+.lab-device-name {
+  min-width: 90px;
+  max-width: 138px;
+  margin-top: 4px;
+  padding: 3px 4px;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 3px rgba(2, 6, 23, 0.9);
+}
+
+.lab-device-info {
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 3px;
+  max-width: 138px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre-line;
+  line-height: 1.35;
+  text-shadow: 0 1px 3px rgba(2, 6, 23, 0.9);
+}
+
+.lab-device.connection-broken .lab-device-art {
+  filter: grayscale(1) sepia(1) saturate(8) hue-rotate(320deg);
+}
+
+.lab-device.connection-broken .lab-device-name {
+  color: #fca5a5;
+}
+
+.lab-device-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(90vh, 720px);
+  padding: 0;
+  border: 1px solid #385578;
+  border-radius: 14px;
+  background: #10294a;
+  color: #f8fafc;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.3);
+}
+
+.lab-port-select-dialog {
+  width: min(380px, calc(100vw - 32px));
+}
+
+.lab-port-select-grid {
+  grid-template-columns: 1fr;
+}
+
+.lab-device-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+.lab-device-dialog form {
+  padding: 22px;
+}
+
+.lab-dialog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.lab-dialog-header h2 {
+  font-size: 1.15rem;
+}
+
+.lab-dialog-header p {
+  margin-top: 5px;
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.lab-dialog-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: #1e3a5f;
+  color: #cbd5e1;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+.lab-config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.lab-config-grid label {
+  display: grid;
+  gap: 6px;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.lab-config-grid input,
+.lab-config-grid select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #385578;
+  border-radius: 7px;
+  background: #0b1f3a;
+  color: #f8fafc;
+  font: inherit;
+  font-weight: 400;
+}
+
+.lab-config-grid input:focus,
+.lab-config-grid select:focus {
+  outline: 2px solid #93c5fd;
+  border-color: #2563eb;
+}
+
+.lab-port-mappings-field {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+}
+
+.lab-converter-port-hint {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.lab-port-mappings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.lab-port-mapping-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.lab-port-mapping-converter {
+  grid-template-columns: 116px 64px minmax(0, 1fr);
+}
+
+.lab-port-mapping-row input {
+  height: 34px;
+}
+
+.lab-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.lab-dialog-actions .lab-btn-primary {
+  margin-left: auto;
+}
+
+.lab-delete-device-button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #7f1d1d;
+  border-radius: 20px;
+  background: #451a1a;
+  color: #fecaca;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lab-delete-device-button:hover {
+  background: #7f1d1d;
+}
+
+.lab-cable-status-mode .lab-cable-layer line {
+  cursor: pointer;
+  pointer-events: stroke;
+  stroke-width: 10px;
+}
+
+.lab-cable-layer line {
+  pointer-events: stroke;
+}
+
+@media (max-width: 980px) {
+  .lab-toolbar {
+    grid-template-areas:
+      "actions cable"
+      "dashboard dashboard"
+      "canvas save";
+  }
+
+  .lab-dashboard-controls,
+  .lab-board-size-controls {
+    justify-self: start;
+  }
+
+  .lab-save-controls {
+    justify-self: end;
+  }
+
+  .lab-dashboard-controls select {
+    width: min(140px, 18vw);
+  }
+}
+
+@media (max-width: 680px) {
+  .lab-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "actions"
+      "cable"
+      "dashboard"
+      "canvas"
+      "save";
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .lab-toolbar-actions {
+    flex-wrap: wrap;
+  }
+
+  .lab-config-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lab-port-mappings {
+    grid-template-columns: 1fr;
+  }
+
+  .lab-dashboard-controls,
+  .lab-board-size-controls,
+  .lab-save-controls,
+  .lab-cable-status-controls {
+    flex-wrap: wrap;
+  }
+
+  .lab-dashboard-controls select {
+    width: min(150px, 40vw);
+  }
+
+  .lab-save-status {
+    max-width: min(160px, 35vw);
+  }
+}
+
 #btn-save-state:disabled {
   opacity: 0.55;
   cursor: default;
@@ -884,6 +1630,31 @@ label.nav-btn:focus-within {
     padding: 8px 12px;
   }
 
+  .app-sidebar {
+    top: 54px;
+    width: 72px;
+    padding: 10px 6px;
+  }
+
+  .sidebar-section-label,
+  .sidebar-menu span:last-child {
+    display: none;
+  }
+
+  .sidebar-menu {
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .sidebar-menu-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .network-lab {
+    left: 72px;
+  }
+
   .nav-left,
   .nav-right {
     width: 100%;
@@ -903,6 +1674,8 @@ label.nav-btn:focus-within {
   }
 
   .workspace {
+    width: calc(100% - 72px);
+    margin-left: 72px;
     height: calc(100vh - 54px);
   }
 
@@ -972,4 +1745,292 @@ label.nav-btn:focus-within {
     top: 66px;
     left: 8px;
   }
+}
+
+html[data-theme="light"] {
+  --panel-bg: #f1f5f9;
+  --card-bg: #ffffff;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+}
+
+html[data-theme="light"] .app-sidebar {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+html[data-theme="light"] .sidebar-menu {
+  color: #334155;
+}
+
+html[data-theme="light"] .sidebar-menu:hover {
+  background: #cbd5e1;
+  border-color: #94a3b8;
+}
+
+html[data-theme="light"] .floating-toolbar {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+
+html[data-theme="light"] .tool-btn {
+  color: #334155;
+}
+
+html[data-theme="light"] .tool-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .tool-btn.active {
+  color: #fff;
+}
+
+html[data-theme="light"] .divider {
+  background: #cbd5e1;
+}
+
+html[data-theme="light"] .cable-type-bar,
+html[data-theme="light"] .cable-bulk-bar,
+html[data-theme="light"] .distance-measure-panel {
+  background: rgba(255, 255, 255, 0.97);
+  color: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+}
+
+html[data-theme="light"] .cable-type-bar select,
+html[data-theme="light"] .cable-bulk-bar select {
+  background: #fff;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+html[data-theme="light"] .distance-measure-panel strong {
+  color: #92400e;
+}
+
+html[data-theme="light"] .inspector-panel {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
+}
+
+html[data-theme="light"] .inspector-header,
+html[data-theme="light"] .inspector-tabs,
+html[data-theme="light"] .info-box {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .inspector-tab {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+html[data-theme="light"] .inspector-tab.active {
+  background: var(--accent-blue);
+  color: #fff;
+}
+
+html[data-theme="light"] .inspector-header h3 {
+  color: #0f172a;
+}
+
+html[data-theme="light"] .inspector-body label,
+html[data-theme="light"] .cable-path-edit-hint {
+  color: #475569;
+}
+
+html[data-theme="light"] .inspector-body input,
+html[data-theme="light"] .inspector-body select,
+html[data-theme="light"] .inspector-body textarea {
+  background: #fff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .mode-toast {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .btn-path-edit {
+  background: #f1f5f9;
+  border-color: #d97706;
+  color: #92400e;
+}
+
+html[data-theme="light"] .btn-path-edit[aria-pressed="true"] {
+  background: #facc15;
+  color: #422006;
+}
+
+html[data-theme="light"] .smart-navbar {
+  background: linear-gradient(90deg, #0b1f3a 0%, #12315b 100%);
+}
+
+html[data-theme="light"] .network-lab {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .lab-toolbar {
+  background: #fff;
+  border-color: #dbe2ea;
+}
+
+html[data-theme="light"] .lab-btn {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+html[data-theme="light"] .lab-btn-primary {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+html[data-theme="light"] .lab-btn-active {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+
+html[data-theme="light"] .lab-dashboard-controls,
+html[data-theme="light"] .lab-board-size-controls,
+html[data-theme="light"] .lab-save-controls,
+html[data-theme="light"] .lab-cable-status-controls {
+  color: #475569;
+}
+
+html[data-theme="light"] .lab-dashboard-controls select,
+html[data-theme="light"] .lab-board-size-controls input,
+html[data-theme="light"] .lab-save-controls select,
+html[data-theme="light"] .lab-cable-status-controls select {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+html[data-theme="light"] .lab-save-status {
+  color: #64748b;
+}
+
+html[data-theme="light"] .lab-device-menu,
+html[data-theme="light"] .lab-cable-menu {
+  border-color: #dbe2ea;
+  background: #fff;
+}
+
+html[data-theme="light"] .lab-device-menu button,
+html[data-theme="light"] .lab-cable-menu button {
+  color: #334155;
+}
+
+html[data-theme="light"] .lab-device-menu button:hover,
+html[data-theme="light"] .lab-cable-menu button:hover {
+  background: #eff6ff;
+}
+
+html[data-theme="light"] .lab-canvas {
+  background: #e2e8f0;
+}
+
+html[data-theme="light"] .lab-board {
+  background-color: #fff;
+  background-image: radial-gradient(#cbd5e1 0.7px, transparent 0.7px);
+}
+
+html[data-theme="light"] .lab-device:hover,
+html[data-theme="light"] .lab-device.selected {
+  border-color: #93c5fd;
+  background: rgba(239, 246, 255, 0.75);
+}
+
+html[data-theme="light"] .lab-device-info {
+  color: #334155;
+  text-shadow: none;
+}
+
+html[data-theme="light"] .lab-device-name {
+  color: #1e3a8a;
+  text-shadow: none;
+}
+
+html[data-theme="light"] .lab-device.connection-broken .lab-device-name {
+  color: #b91c1c;
+}
+
+html[data-theme="light"] .lab-device-resize {
+  border-color: #2563eb;
+  background: #fff;
+  color: #1d4ed8;
+}
+
+html[data-theme="light"] .lab-device-dialog {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .lab-dialog-header p {
+  color: #64748b;
+}
+
+html[data-theme="light"] .lab-dialog-close {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+html[data-theme="light"] .lab-config-grid label,
+html[data-theme="light"] .lab-port-mappings-field {
+  color: #334155;
+}
+
+html[data-theme="light"] .lab-converter-port-hint {
+  color: #64748b;
+}
+
+html[data-theme="light"] .lab-config-grid input,
+html[data-theme="light"] .lab-config-grid select {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .lab-port-mapping-row {
+  color: #475569;
+}
+
+html[data-theme="light"] .lab-delete-device-button {
+  border-color: #fecaca;
+  background: #fff1f2;
+  color: #b91c1c;
+}
+
+html[data-theme="light"] .lab-delete-device-button:hover {
+  background: #ffe4e6;
+}
+
+html[data-theme="light"] .auth-card {
+  color: #0f172a;
+  background: #fff;
+  border-color: #cbd5e1;
+}
+
+html[data-theme="light"] .auth-card > p:first-of-type,
+html[data-theme="light"] .auth-message {
+  color: #64748b;
+}
+
+html[data-theme="light"] .auth-card input {
+  color: #0f172a;
+  background: #fff;
+  border-color: #cbd5e1;
 }
