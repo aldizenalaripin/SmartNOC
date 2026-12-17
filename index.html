@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261210-1" />
+  <link rel="stylesheet" href="style.css?v=20261217-22" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -49,6 +49,7 @@
           <span>📏 Kabel:</span> <strong id="cnt-cable">0 m</strong>
         </div>
       </div>
+      <button type="button" class="nav-btn theme-toggle" id="theme-toggle" aria-pressed="false" title="Aktifkan tema terang">☀️ Tema Terang</button>
     </div>
 
     <div class="nav-right">
@@ -77,6 +78,24 @@
       <span id="sync-status" class="sync-status" role="status" aria-live="polite"></span>
     </div>
   </header>
+
+  <aside class="app-sidebar" aria-label="Menu utama">
+    <div class="sidebar-section-label">Menu</div>
+    <button type="button" class="sidebar-menu active" data-section="ftth" aria-current="page" title="FTTH Map">
+      <span class="sidebar-menu-icon">🗺️</span>
+      <span>
+        <strong>FTTH Map</strong>
+        <small>Peta jaringan fiber</small>
+      </span>
+    </button>
+    <button type="button" class="sidebar-menu" data-section="lab" title="Network Lab">
+      <span class="sidebar-menu-icon">🖧</span>
+      <span>
+        <strong>Network Lab</strong>
+        <small>Konfigurasi perangkat</small>
+      </span>
+    </button>
+  </aside>
 
   <!-- AREA KERJA UTAMA -->
   <div class="workspace">
@@ -288,10 +307,162 @@
     </div>
   </div>
 
+  <section class="network-lab hidden" id="network-lab" aria-label="Network Lab">
+    <div class="lab-toolbar">
+      <div class="lab-toolbar-actions">
+        <button type="button" class="lab-btn lab-btn-primary" id="lab-add-device">Tambah perangkat</button>
+        <button type="button" class="lab-btn" id="lab-add-cable">Tambah kabel</button>
+      </div>
+      <div class="lab-cable-status-controls">
+        <label for="lab-cable-status">Aksi kabel</label>
+        <select id="lab-cable-status" aria-label="Pilih aksi kabel">
+          <option value="connected">Terhubung</option>
+          <option value="broken">Putus</option>
+          <option value="delete">Hapus kabel</option>
+        </select>
+        <button type="button" class="lab-btn" id="lab-toggle-cable-status" aria-pressed="false" title="Pilih aksi, lalu klik kabel">Pilih kabel</button>
+      </div>
+      <div class="lab-dashboard-controls">
+        <label for="lab-dashboard-select">Dashboard wisata</label>
+        <select id="lab-dashboard-select" aria-label="Pilih dashboard wisata"></select>
+        <button type="button" class="lab-btn" id="lab-add-dashboard">Tambah wisata</button>
+        <button type="button" class="lab-btn" id="lab-rename-dashboard">Ganti nama</button>
+        <button type="button" class="lab-btn lab-dashboard-delete" id="lab-delete-dashboard">Hapus</button>
+      </div>
+      <div class="lab-board-size-controls">
+        <label for="lab-canvas-width">Canvas</label>
+        <input id="lab-canvas-width" type="number" min="800" max="20000" step="100" aria-label="Lebar canvas" />
+        <span>×</span>
+        <input id="lab-canvas-height" type="number" min="600" max="20000" step="100" aria-label="Tinggi canvas" />
+        <button type="button" class="lab-btn" id="lab-apply-canvas-size">Atur ukuran</button>
+      </div>
+      <div class="lab-save-controls">
+        <label for="lab-save-mode">Simpan progres</label>
+        <select id="lab-save-mode" aria-label="Mode simpan progres">
+          <option value="manual" selected>Manual</option>
+          <option value="auto">Otomatis</option>
+        </select>
+        <button type="button" class="lab-btn" id="lab-save-button" disabled>Simpan</button>
+        <span class="lab-save-status" id="lab-save-status" role="status" aria-live="polite" hidden></span>
+      </div>
+      <div class="lab-device-menu hidden" id="lab-device-menu">
+        <button type="button" data-device="PC">💻 PC</button>
+        <div class="lab-menu-label">Router</div>
+        <button type="button" data-device="TP_LINK" data-custom-name="TP-LINK"><img class="lab-menu-device-image" src="assets/router-tplink.png" alt="" /> TP-LINK</button>
+        <button type="button" data-device="HUAWEI" data-custom-name="Huawei"><img class="lab-menu-device-image" src="assets/router-huawei.png" alt="" /> Huawei</button>
+        <button type="button" data-device="ROUTERBOARD"><img class="lab-menu-device-image" src="assets/routerboard.png" alt="" /> RouterBoard</button>
+        <div class="lab-menu-label">Switch & jaringan</div>
+        <button type="button" data-device="SWITCH_HUB"><img class="lab-menu-device-image" src="assets/switch-hub.png" alt="" /> Switch</button>
+        <button type="button" data-device="FO_CONVERTER"><img class="lab-menu-device-image" src="assets/converter-fo.png" alt="" /> Converter</button>
+        <button type="button" data-device="Server">🖥️ Server</button>
+      </div>
+      <div class="lab-cable-menu hidden" id="lab-cable-menu">
+        <div class="lab-menu-label">Pilih hulu, lalu hilir</div>
+        <button type="button" data-cable-type="RJ45" title="Arah jalur mengikuti urutan pemilihan perangkat">Kabel LAN RJ45</button>
+        <button type="button" data-cable-type="FO1" title="Arah jalur mengikuti urutan pemilihan perangkat">Fiber Optic 1 Core</button>
+      </div>
+    </div>
+
+    <div class="lab-canvas" id="lab-canvas">
+      <div class="lab-board" id="lab-board">
+        <svg class="lab-cable-layer" id="lab-cable-layer" width="2400" height="1800" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <dialog class="lab-device-dialog lab-port-select-dialog" id="lab-port-select-dialog" aria-labelledby="lab-port-select-title">
+      <form id="lab-port-select-form">
+        <div class="lab-dialog-header">
+          <div>
+            <h2 id="lab-port-select-title">Pilih port</h2>
+            <p>Pilih port yang akan dipakai untuk kabel ini.</p>
+          </div>
+          <button type="button" class="lab-dialog-close" id="lab-port-select-close" aria-label="Tutup">×</button>
+        </div>
+        <div class="lab-config-grid lab-port-select-grid">
+          <label for="lab-port-select">Port perangkat
+            <select id="lab-port-select" required></select>
+          </label>
+          <label class="hidden" id="lab-port-side-field" for="lab-port-side">Sisi converter
+            <select id="lab-port-side">
+              <option value="A">A</option>
+              <option value="B">B</option>
+            </select>
+          </label>
+        </div>
+        <div class="lab-dialog-actions">
+          <button type="button" class="lab-btn" id="lab-port-select-cancel">Batal</button>
+          <button type="submit" class="lab-btn lab-btn-primary" id="lab-port-select-submit">Pakai port</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="lab-device-dialog" id="lab-device-dialog" aria-labelledby="lab-device-dialog-title">
+      <form id="lab-device-form">
+        <div class="lab-dialog-header">
+          <div>
+            <h2 id="lab-device-dialog-title">Konfigurasi perangkat</h2>
+            <p id="lab-device-dialog-description">Konfigurasi dan password Wi-Fi disimpan pada browser ini.</p>
+          </div>
+          <button type="button" class="lab-dialog-close" id="lab-device-dialog-close" aria-label="Tutup">×</button>
+        </div>
+        <div class="lab-config-grid" id="lab-general-device-config">
+          <label>Seri / Model
+            <input name="model" id="lab-config-model" type="text" placeholder="Contoh: Archer C6" />
+          </label>
+          <label>Mode IP
+            <select name="ipMode">
+              <option value="Static">Static</option>
+              <option value="DHCP">DHCP</option>
+            </select>
+          </label>
+          <label>Mode router
+            <select name="routerMode">
+              <option value="Router">Router</option>
+              <option value="Access Point">Access Point</option>
+              <option value="Bridge">Bridge</option>
+              <option value="Repeater">Repeater</option>
+            </select>
+          </label>
+          <label>SSID
+            <input name="ssid" type="text" placeholder="Nama jaringan Wi-Fi" />
+          </label>
+          <label>Password
+            <input name="password" type="text" autocomplete="off" />
+          </label>
+        </div>
+        <div class="lab-config-grid hidden" id="lab-network-device-config">
+          <label>
+            <span id="lab-device-type-label">Tipe perangkat</span>
+            <input name="deviceSubtype" type="text" placeholder="Masukkan tipe perangkat" />
+          </label>
+          <label>Jumlah port
+            <input name="portCount" id="lab-port-count" type="number" min="1" max="64" step="1" required />
+          </label>
+          <div class="lab-port-mappings-field">
+            <strong>Pilihan arah tiap port</strong>
+            <p class="lab-converter-port-hint hidden" id="lab-converter-port-hint">Setiap port memiliki konektor FO dan LAN serta pilihan sisi A/B. Saat menarik kabel, pilih sisi yang dipakai.</p>
+            <div class="lab-port-mappings" id="lab-port-mappings"></div>
+          </div>
+        </div>
+        <div class="lab-config-grid" id="lab-shared-device-config">
+          <label>IP Address
+            <input name="ipAddress" type="text" inputmode="decimal" placeholder="192.168.1.1" />
+          </label>
+          <label>Lokasi perangkat
+            <input name="location" type="text" placeholder="Contoh: Ruang server" />
+          </label>
+        </div>
+        <div class="lab-dialog-actions">
+          <button type="button" class="lab-delete-device-button hidden" id="lab-delete-device">Hapus perangkat</button>
+          <button type="button" class="lab-btn" id="lab-device-dialog-cancel">Batal</button>
+          <button type="submit" class="lab-btn lab-btn-primary">Simpan perangkat</button>
+        </div>
+      </form>
+    </dialog>
+  </section>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261212-4"></script>
+  <script src="app.js?v=20261217-35"></script>
   <script src="supabase-integration.js?v=20261212-4"></script>
 </body>
 </html>
