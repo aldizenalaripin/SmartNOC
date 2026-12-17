@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261217-22" />
+  <link rel="stylesheet" href="style.css?v=20261217-23" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -312,6 +312,7 @@
       <div class="lab-toolbar-actions">
         <button type="button" class="lab-btn lab-btn-primary" id="lab-add-device">Tambah perangkat</button>
         <button type="button" class="lab-btn" id="lab-add-cable">Tambah kabel</button>
+        <button type="button" class="lab-btn" id="lab-paste-device" disabled title="Tempel perangkat yang disalin (Ctrl+V)">Tempel</button>
       </div>
       <div class="lab-cable-status-controls">
         <label for="lab-cable-status">Aksi kabel</label>
@@ -338,12 +339,17 @@
       </div>
       <div class="lab-save-controls">
         <label for="lab-save-mode">Simpan progres</label>
-        <select id="lab-save-mode" aria-label="Mode simpan progres">
+        <select id="lab-save-mode" aria-label="Mode simpan progres" title="Simpan di browser ini; gunakan Backup File untuk salinan terpisah">
           <option value="manual" selected>Manual</option>
           <option value="auto">Otomatis</option>
         </select>
         <button type="button" class="lab-btn" id="lab-save-button" disabled>Simpan</button>
         <span class="lab-save-status" id="lab-save-status" role="status" aria-live="polite" hidden></span>
+      </div>
+      <div class="lab-file-controls">
+        <button type="button" class="lab-btn" id="lab-export-backup" title="Unduh backup semua dashboard Network Lab">💾 Backup File</button>
+        <label class="lab-btn" for="lab-import-backup">📂 Pulihkan File</label>
+        <input type="file" id="lab-import-backup" accept=".json,application/json" hidden />
       </div>
       <div class="lab-device-menu hidden" id="lab-device-menu">
         <button type="button" data-device="PC">💻 PC</button>
@@ -451,6 +457,7 @@
           </label>
         </div>
         <div class="lab-dialog-actions">
+          <button type="button" class="lab-btn hidden" id="lab-copy-device" title="Salin perangkat (Ctrl+C)">Salin perangkat</button>
           <button type="button" class="lab-delete-device-button hidden" id="lab-delete-device">Hapus perangkat</button>
           <button type="button" class="lab-btn" id="lab-device-dialog-cancel">Batal</button>
           <button type="submit" class="lab-btn lab-btn-primary">Simpan perangkat</button>
@@ -462,7 +469,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261217-35"></script>
+  <script src="app.js?v=20261217-36"></script>
   <script src="supabase-integration.js?v=20261212-4"></script>
 </body>
 </html>
