@@ -941,46 +941,54 @@ label.nav-btn:focus-within {
 .lab-toolbar {
   min-height: 0;
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(245px, 0.85fr) minmax(270px, 1fr) minmax(230px, 1fr);
-  grid-template-areas:
-    "actions dashboard dashboard"
-    "cable canvas save"
-    "files files files";
+  display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 6px 14px;
-  padding: 7px 12px;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow: visible;
+  padding: 4px 8px;
+  white-space: nowrap;
   background: #0b1f3a;
   border-bottom: 1px solid #29466b;
   flex: 0 0 auto;
 }
 
+.lab-toolbar-row {
+  display: contents;
+}
+
 .lab-toolbar-actions {
-  grid-area: actions;
   display: flex;
-  gap: 6px;
+  gap: 3px;
+  flex: 0 0 auto;
 }
 
 .lab-toolbar .lab-btn {
-  height: 30px;
-  padding: 0 9px;
-  font-size: 0.72rem;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 0.56rem;
+}
+
+.lab-toolbar select,
+.lab-toolbar input {
+  min-height: 0;
 }
 
 .lab-cable-status-controls {
-  grid-area: cable;
   display: flex;
   align-items: center;
-  justify-self: start;
-  gap: 5px;
+  flex: 0 0 auto;
+  gap: 3px;
   color: #cbd5e1;
-  font-size: 0.7rem;
+  font-size: 0.56rem;
   font-weight: 700;
 }
 
 .lab-cable-status-controls select {
-  height: 30px;
-  padding: 0 7px;
+  width: 72px;
+  height: 24px;
+  padding: 0 4px;
   border: 1px solid #385578;
   border-radius: 7px;
   background: #10294a;
@@ -1015,10 +1023,11 @@ label.nav-btn:focus-within {
 .lab-board-size-controls {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   color: #cbd5e1;
-  font-size: 0.7rem;
+  font-size: 0.56rem;
   font-weight: 700;
+  flex: 0 0 auto;
 }
 
 .lab-dashboard-controls label,
@@ -1028,19 +1037,14 @@ label.nav-btn:focus-within {
   white-space: nowrap;
 }
 
-.lab-dashboard-controls {
-  grid-area: dashboard;
-}
-
 .lab-board-size-controls {
-  grid-area: canvas;
-  justify-self: start;
+  flex: 0 0 auto;
 }
 
 .lab-dashboard-controls select,
 .lab-board-size-controls input {
-  height: 30px;
-  padding: 0 7px;
+  height: 24px;
+  padding: 0 4px;
   border: 1px solid #385578;
   border-radius: 7px;
   background: #10294a;
@@ -1049,11 +1053,11 @@ label.nav-btn:focus-within {
 }
 
 .lab-dashboard-controls select {
-  width: min(112px, 12vw);
+  width: 76px;
 }
 
 .lab-board-size-controls input {
-  width: 60px;
+  width: 42px;
 }
 
 .lab-btn:disabled {
@@ -1063,14 +1067,14 @@ label.nav-btn:focus-within {
 
 .lab-board-size-controls .lab-btn,
 .lab-dashboard-controls .lab-btn {
-  height: 30px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 4px;
   white-space: nowrap;
 }
 
 .lab-dashboard-controls .lab-btn {
-  padding: 0 6px;
-  font-size: 0.68rem;
+  padding: 0 4px;
+  font-size: 0.56rem;
 }
 
 .lab-dashboard-delete {
@@ -1083,32 +1087,32 @@ label.nav-btn:focus-within {
 }
 
 .lab-save-controls {
-  grid-area: save;
   display: flex;
   align-items: center;
-  justify-self: start;
-  gap: 5px;
+  flex: 0 0 auto;
+  gap: 3px;
   color: #cbd5e1;
-  font-size: 0.7rem;
+  font-size: 0.56rem;
   font-weight: 700;
 }
 
 .lab-file-controls {
-  grid-area: files;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
+  flex: 0 0 auto;
 }
 
 .lab-file-controls .lab-btn {
-  height: 30px;
-  padding: 0 9px;
-  font-size: 0.72rem;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 0.56rem;
 }
 
 .lab-save-controls select {
-  height: 30px;
-  padding: 0 7px;
+  width: 68px;
+  height: 24px;
+  padding: 0 4px;
   border: 1px solid #385578;
   border-radius: 7px;
   background: #10294a;
@@ -1117,8 +1121,8 @@ label.nav-btn:focus-within {
 }
 
 .lab-save-controls .lab-btn {
-  height: 30px;
-  padding: 0 9px;
+  height: 24px;
+  padding: 0 4px;
 }
 
 .lab-save-controls .lab-btn:disabled {
@@ -1128,7 +1132,7 @@ label.nav-btn:focus-within {
 
 .lab-save-status {
   color: #94a3b8;
-  max-width: 160px;
+  max-width: 90px;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 0.66rem;
@@ -1142,7 +1146,7 @@ label.nav-btn:focus-within {
 
 .lab-device-menu {
   position: absolute;
-  top: 56px;
+  top: calc(100% + 4px);
   left: 16px;
   z-index: 20;
   display: grid;
@@ -1189,7 +1193,7 @@ label.nav-btn:focus-within {
 
 .lab-cable-menu {
   position: absolute;
-  top: 56px;
+  top: calc(100% + 4px);
   left: 150px;
   z-index: 21;
   display: grid;
@@ -1538,22 +1542,27 @@ label.nav-btn:focus-within {
   pointer-events: stroke;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1039px) {
   .lab-toolbar {
-    grid-template-areas:
-      "actions cable"
-      "dashboard dashboard"
-      "canvas save"
-      "files files";
+    flex-direction: column;
+    align-items: stretch;
+    overflow: visible;
+    white-space: normal;
   }
 
-  .lab-dashboard-controls,
-  .lab-board-size-controls {
-    justify-self: start;
+  .lab-toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px 8px;
   }
 
-  .lab-save-controls {
-    justify-self: end;
+  .lab-toolbar-row-primary .lab-dashboard-controls {
+    flex: 1 1 400px;
+  }
+
+  .lab-toolbar-row-secondary {
+    justify-content: space-between;
   }
 
   .lab-dashboard-controls select {
@@ -1563,16 +1572,13 @@ label.nav-btn:focus-within {
 
 @media (max-width: 680px) {
   .lab-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "actions"
-      "cable"
-      "dashboard"
-      "canvas"
-      "save"
-      "files";
     gap: 6px;
     padding: 8px 10px;
+  }
+
+  .lab-toolbar-row-primary,
+  .lab-toolbar-row-secondary {
+    row-gap: 6px;
   }
 
   .lab-toolbar-actions {
