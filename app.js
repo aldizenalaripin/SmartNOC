@@ -2707,8 +2707,11 @@ async function selectLabDevice(event) {
     labCableStartId = device.dataset.deviceId;
     labCableStartPort = portSelection?.port ?? null;
     labCableStartSide = portSelection?.side ?? null;
-    document.getElementById('lab-add-cable').textContent =
-      labCableType === 'FO1' ? 'Fiber: pilih hilir' : 'RJ45: pilih hilir';
+    const cableButton = document.getElementById('lab-add-cable');
+    cableButton.textContent = 'Pilih hilir';
+    cableButton.title = labCableType === 'FO1'
+      ? 'Fiber: pilih perangkat hilir'
+      : 'RJ45: pilih perangkat hilir';
     return;
   }
 
@@ -2737,7 +2740,8 @@ async function selectLabDevice(event) {
   labCableStartSide = null;
   document.body.classList.remove('lab-cable-mode');
   document.querySelectorAll('.lab-device.selected').forEach((item) => item.classList.remove('selected'));
-  document.getElementById('lab-add-cable').textContent = 'Tambah kabel';
+  document.getElementById('lab-add-cable').textContent = '+ Kabel';
+  document.getElementById('lab-add-cable').title = 'Tambah kabel';
   markLabChanged();
 }
 
@@ -3075,6 +3079,7 @@ function updateLabDeviceConnectionStates() {
 
 document.getElementById('lab-add-device').addEventListener('click', () => {
   if (labCableStatusMode) setLabCableStatusMode(false);
+  labCableMenu.classList.add('hidden');
   labDeviceMenu.classList.toggle('hidden');
 });
 
@@ -3089,7 +3094,8 @@ document.getElementById('lab-add-cable').addEventListener('click', (event) => {
   if (labCableStatusMode) setLabCableStatusMode(false);
   labCableMenu.classList.toggle('hidden');
   labDeviceMenu.classList.add('hidden');
-  document.getElementById('lab-add-cable').textContent = 'Tambah kabel';
+  document.getElementById('lab-add-cable').textContent = '+ Kabel';
+  document.getElementById('lab-add-cable').title = 'Tambah kabel';
 });
 
 document.getElementById('lab-toggle-cable-status').addEventListener('click', () => {
@@ -3103,7 +3109,8 @@ document.getElementById('lab-toggle-cable-status').addEventListener('click', () 
   labCableType = null;
   document.body.classList.remove('lab-cable-mode');
   document.querySelectorAll('.lab-device.selected').forEach((item) => item.classList.remove('selected'));
-  document.getElementById('lab-add-cable').textContent = 'Tambah kabel';
+  document.getElementById('lab-add-cable').textContent = '+ Kabel';
+  document.getElementById('lab-add-cable').title = 'Tambah kabel';
   labDeviceMenu.classList.add('hidden');
   labCableMenu.classList.add('hidden');
   setLabCableStatusMode(true);
@@ -3121,10 +3128,11 @@ labCableMenu.querySelectorAll('[data-cable-type]').forEach((button) => {
     labCableStartSide = null;
     document.body.classList.add('lab-cable-mode');
     labCableMenu.classList.add('hidden');
-    document.getElementById('lab-add-cable').textContent =
-      labCableType === 'FO1'
-        ? 'Fiber 1 Core: pilih hulu → hilir'
-        : 'RJ45: pilih hulu → hilir';
+    const cableButton = document.getElementById('lab-add-cable');
+    cableButton.textContent = 'Pilih hulu';
+    cableButton.title = labCableType === 'FO1'
+      ? 'Fiber 1 Core: pilih hulu, jalur, lalu hilir'
+      : 'RJ45: pilih hulu, jalur, lalu hilir';
   });
 });
 
