@@ -52,7 +52,41 @@ let sharedSavePending = 0;
 let lastSharedRefresh = 0;
 let autoSaveEnabled = localStorage.getItem('smartolt_save_mode') === 'auto';
 let hasUnsavedChanges = false;
+let hasUnsavedLabChanges = false;
+let labAutoSaveEnabled = localStorage.getItem('smartolt_network_lab_save_mode') === 'auto';
 let accessRole = 'viewer';
+
+const THEME_STORAGE_KEY = 'smartolt_color_theme';
+const themeToggleButton = document.getElementById('theme-toggle');
+
+function applyColorTheme(theme) {
+  const isLight = theme === 'light';
+  document.documentElement.dataset.theme = isLight ? 'light' : 'dark';
+  themeToggleButton.textContent = isLight ? '☀️ Tema Terang' : '🌙 Tema Gelap';
+  themeToggleButton.title = isLight
+    ? 'Tema terang aktif. Klik untuk tema gelap.'
+    : 'Tema gelap aktif. Klik untuk tema terang.';
+  themeToggleButton.setAttribute('aria-pressed', String(isLight));
+}
+
+let savedColorTheme = 'dark';
+try {
+  savedColorTheme = localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+} catch (error) {
+  console.warn('Preferensi tema tidak dapat dibaca.', error);
+}
+applyColorTheme(savedColorTheme);
+
+themeToggleButton.addEventListener('click', () => {
+  const nextTheme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  applyColorTheme(nextTheme);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch (error) {
+    console.error('Preferensi tema tidak dapat disimpan.', error);
+    setSyncStatus('Preferensi tema gagal disimpan');
+  }
+});
 
 function canEditMap() {
   return accessRole === 'editor';
@@ -1625,10 +1659,1383 @@ window.addEventListener('paste', (event) => {
 });
 
 window.addEventListener('beforeunload', (event) => {
-  if (!hasUnsavedChanges && (!sharedStateReady || sharedSavePending === 0)) return;
+  if (!hasUnsavedChanges && !hasUnsavedLabChanges && (!sharedStateReady || sharedSavePending === 0)) return;
   event.preventDefault();
   event.returnValue = '';
 });
 
 updateSaveButton();
 renderMap();
+
+const smartNavbar = document.querySelector('.smart-navbar');
+const appSidebar = document.querySelector('.app-sidebar');
+const networkLabSection = document.getElementById('network-lab');
+
+function syncFixedAppSections() {
+  const top = `${smartNavbar.getBoundingClientRect().height}px`;
+  appSidebar.style.top = top;
+  networkLabSection.style.top = top;
+}
+
+syncFixedAppSections();
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(syncFixedAppSections).observe(smartNavbar);
+} else {
+  window.addEventListener('resize', syncFixedAppSections);
+}
+
+function switchAppSection(section) {
+  const isLab = section === 'lab';
+  document.querySelectorAll('.sidebar-menu').forEach((button) => {
+    const active = button.dataset.section === section;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+
+  document.querySelector('.workspace').classList.toggle('hidden', isLab);
+  document.getElementById('network-lab').classList.toggle('hidden', !isLab);
+  document.querySelector('.smart-navbar .nav-right').classList.toggle('lab-nav-hidden', isLab);
+  syncFixedAppSections();
+
+  if (isLab) {
+    requestAnimationFrame(redrawLabCables);
+  } else {
+    setTimeout(() => map.invalidateSize(), 0);
+  }
+}
+
+document.querySelectorAll('.sidebar-menu').forEach((button) => {
+  button.addEventListener('click', () => switchAppSection(button.dataset.section));
+});
+
+const LAB_STORAGE_KEY = 'smartolt_network_lab';
+const LAB_DASHBOARDS_STORAGE_KEY = 'smartolt_network_lab_dashboards';
+const LAB_ACTIVE_DASHBOARD_KEY = 'smartolt_network_lab_active_dashboard';
+const LAB_SAVE_MODE_KEY = 'smartolt_network_lab_save_mode';
+const DEFAULT_LAB_CANVAS_WIDTH = 2400;
+const DEFAULT_LAB_CANVAS_HEIGHT = 1800;
+const DEFAULT_LAB_ZOOM = 1;
+const MIN_LAB_ZOOM = 0.25;
+const MAX_LAB_ZOOM = 2;
+const LAB_ZOOM_STEP = 0.1;
+const labViewport = document.getElementById('lab-canvas');
+const labCanvas = document.getElementById('lab-board');
+const labCableLayer = document.getElementById('lab-cable-layer');
+const labDeviceMenu = document.getElementById('lab-device-menu');
+const labCableMenu = document.getElementById('lab-cable-menu');
+const labCableStatusSelect = document.getElementById('lab-cable-status');
+const labPortSelectDialog = document.getElementById('lab-port-select-dialog');
+const labPortSelectForm = document.getElementById('lab-port-select-form');
+const labPortSelect = document.getElementById('lab-port-select');
+const labPortSelectSideField = document.getElementById('lab-port-side-field');
+const labPortSelectSide = document.getElementById('lab-port-side');
+const labDeviceDialog = document.getElementById('lab-device-dialog');
+const labDeviceForm = document.getElementById('lab-device-form');
+const labSaveModeSelect = document.getElementById('lab-save-mode');
+const labDashboardSelect = document.getElementById('lab-dashboard-select');
+const labCanvasWidthInput = document.getElementById('lab-canvas-width');
+const labCanvasHeightInput = document.getElementById('lab-canvas-height');
+labSaveModeSelect.value = labAutoSaveEnabled ? 'auto' : 'manual';
+let labCableStartId = null;
+let labCableStartPort = null;
+let labCableStartSide = null;
+let labCableType = null;
+let labDeviceCount = 0;
+let pendingLabDeviceType = null;
+let editingLabDevice = null;
+let labDashboards = [];
+let activeLabDashboardId = '';
+let labZoom = DEFAULT_LAB_ZOOM;
+let labPanPointerId = null;
+let labPanStartX = 0;
+let labPanStartY = 0;
+let labPanStartScrollLeft = 0;
+let labPanStartScrollTop = 0;
+const labUndoStacks = new Map();
+const labUndoSnapshots = new Map();
+
+function applyLabZoom(requestedZoom) {
+  labZoom = Math.max(MIN_LAB_ZOOM, Math.min(MAX_LAB_ZOOM, requestedZoom));
+  labZoom = Math.round(labZoom * 100) / 100;
+  labCanvas.style.zoom = String(labZoom);
+}
+
+function setLabZoom(requestedZoom) {
+  const nextZoom = Math.max(MIN_LAB_ZOOM, Math.min(MAX_LAB_ZOOM, requestedZoom));
+  if (nextZoom === labZoom) return;
+  applyLabZoom(nextZoom);
+  markLabChanged();
+  requestAnimationFrame(redrawLabCables);
+}
+
+labViewport.addEventListener('wheel', (event) => {
+  if (!event.ctrlKey) return;
+  event.preventDefault();
+  setLabZoom(labZoom + (event.deltaY < 0 ? LAB_ZOOM_STEP : -LAB_ZOOM_STEP));
+}, { passive: false });
+
+function startLabCanvasPan(event) {
+  if (event.button !== 0 || event.pointerType !== 'mouse'
+    || labCableStatusMode || document.body.classList.contains('lab-cable-mode')) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('.lab-device, .lab-cable-layer, button, input, select')) return;
+
+  labPanPointerId = event.pointerId;
+  labPanStartX = event.clientX;
+  labPanStartY = event.clientY;
+  labPanStartScrollLeft = labViewport.scrollLeft;
+  labPanStartScrollTop = labViewport.scrollTop;
+  labViewport.classList.add('lab-panning');
+  labViewport.setPointerCapture(event.pointerId);
+  event.preventDefault();
+}
+
+function moveLabCanvasPan(event) {
+  if (event.pointerId !== labPanPointerId) return;
+  labViewport.scrollLeft = labPanStartScrollLeft - (event.clientX - labPanStartX);
+  labViewport.scrollTop = labPanStartScrollTop - (event.clientY - labPanStartY);
+  event.preventDefault();
+}
+
+function stopLabCanvasPan(event) {
+  if (event.pointerId !== labPanPointerId) return;
+  labPanPointerId = null;
+  labViewport.classList.remove('lab-panning');
+}
+
+labViewport.addEventListener('pointerdown', startLabCanvasPan);
+labViewport.addEventListener('pointermove', moveLabCanvasPan);
+labViewport.addEventListener('pointerup', stopLabCanvasPan);
+labViewport.addEventListener('pointercancel', stopLabCanvasPan);
+labViewport.addEventListener('lostpointercapture', stopLabCanvasPan);
+
+labSaveModeSelect.addEventListener('change', () => {
+  labAutoSaveEnabled = labSaveModeSelect.value === 'auto';
+  try {
+    localStorage.setItem(LAB_SAVE_MODE_KEY, labAutoSaveEnabled ? 'auto' : 'manual');
+  } catch (error) {
+    console.error('Gagal menyimpan pilihan mode Network Lab.', error);
+    updateLabSaveControls('Pilihan mode gagal disimpan', true);
+    return;
+  }
+  if (labAutoSaveEnabled && hasUnsavedLabChanges) {
+    saveLabState();
+  } else {
+    updateLabSaveControls();
+  }
+});
+
+document.getElementById('lab-save-button').addEventListener('click', () => {
+  if (hasUnsavedLabChanges) saveLabState();
+});
+
+labPortSelectForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  labPortSelectDialog.close('select');
+});
+document.getElementById('lab-port-select-cancel').addEventListener('click', () => {
+  labPortSelectDialog.close('cancel');
+});
+document.getElementById('lab-port-select-close').addEventListener('click', () => {
+  labPortSelectDialog.close('cancel');
+});
+
+const labDeviceTemplates = {
+  PC: { icon: '💻', name: 'PC' },
+  SW: { icon: '▰', name: 'SW1' },
+  R1: { icon: '▧', name: 'R1' },
+  Server: { icon: '🖥️', name: 'Server' },
+  TP_LINK: { image: 'assets/router-tplink.png', name: 'TP-LINK' },
+  HUAWEI: { image: 'assets/router-huawei.png', name: 'Huawei' },
+  ROUTERBOARD: { image: 'assets/routerboard.png', name: 'RouterBoard' },
+  SWITCH_HUB: { image: 'assets/switch-hub.png', name: 'Switch' },
+  FO_CONVERTER: { image: 'assets/converter-fo.png', name: 'Converter' }
+};
+
+function loadLabState() {
+  try {
+    const stored = localStorage.getItem(LAB_STORAGE_KEY);
+    if (!stored) return null;
+    const state = JSON.parse(stored);
+    if (!Array.isArray(state.devices) || !Array.isArray(state.cables)) {
+      throw new Error('Format data lab tidak valid.');
+    }
+    return state;
+  } catch (error) {
+    console.warn('Data Network Lab tidak dapat dibaca.', error);
+    return null;
+  }
+}
+
+function loadSavedLabDashboards() {
+  try {
+    const stored = localStorage.getItem(LAB_DASHBOARDS_STORAGE_KEY);
+    if (!stored) return null;
+    const state = JSON.parse(stored);
+    if (!Array.isArray(state.dashboards) || state.dashboards.some((dashboard) => (
+      !dashboard
+      || typeof dashboard.id !== 'string'
+      || typeof dashboard.name !== 'string'
+      || !Array.isArray(dashboard.devices)
+      || !Array.isArray(dashboard.cables)
+    ))) {
+      throw new Error('Format dashboard wisata tidak valid.');
+    }
+    return state.dashboards;
+  } catch (error) {
+    console.warn('Dashboard Network Lab tidak dapat dibaca.', error);
+    return null;
+  }
+}
+
+function createLabDashboardId() {
+  return `wisata-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function getActiveLabDashboard() {
+  return labDashboards.find((dashboard) => dashboard.id === activeLabDashboardId) || null;
+}
+
+function applyLabCanvasDimensions(width, height) {
+  labCanvas.style.width = `${width}px`;
+  labCanvas.style.height = `${height}px`;
+  labCableLayer.setAttribute('width', String(width));
+  labCableLayer.setAttribute('height', String(height));
+  labCanvasWidthInput.value = String(width);
+  labCanvasHeightInput.value = String(height);
+}
+
+function captureActiveLabDashboard() {
+  const dashboard = getActiveLabDashboard();
+  if (!dashboard) return;
+  dashboard.canvasWidth = Number.parseFloat(labCanvas.style.width) || DEFAULT_LAB_CANVAS_WIDTH;
+  dashboard.canvasHeight = Number.parseFloat(labCanvas.style.height) || DEFAULT_LAB_CANVAS_HEIGHT;
+  dashboard.zoom = labZoom;
+  dashboard.devices = [...labCanvas.querySelectorAll('.lab-device')].map((device) => ({
+    id: device.dataset.deviceId,
+    type: device.dataset.deviceType,
+    name: device.dataset.customName,
+    iconScale: Number(device.dataset.iconScale) || 1,
+    left: Number.parseFloat(device.style.left) || 0,
+    top: Number.parseFloat(device.style.top) || 0,
+    config: device.labConfig || {}
+  }));
+  dashboard.cables = [...labCableLayer.querySelectorAll('line')].map((line) => ({
+    start: line.dataset.start,
+    end: line.dataset.end,
+    type: line.dataset.cableType,
+    startPort: Number(line.dataset.startPort) || null,
+    endPort: Number(line.dataset.endPort) || null,
+    startPortSide: line.dataset.startPortSide || null,
+    endPortSide: line.dataset.endPortSide || null,
+    broken: line.dataset.broken === 'true'
+  }));
+}
+
+function saveLabState() {
+  captureActiveLabDashboard();
+
+  try {
+    localStorage.setItem(LAB_DASHBOARDS_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      dashboards: labDashboards
+    }));
+    localStorage.setItem(LAB_ACTIVE_DASHBOARD_KEY, activeLabDashboardId);
+    const activeDashboard = getActiveLabDashboard();
+    if (activeDashboard) {
+      labUndoSnapshots.set(activeDashboard.id, JSON.stringify(activeDashboard));
+    }
+    hasUnsavedLabChanges = false;
+    updateLabSaveControls();
+  } catch (error) {
+    console.error('Gagal menyimpan konfigurasi Network Lab.', error);
+    updateLabSaveControls('Gagal menyimpan progres', true);
+  }
+}
+
+function renderLabDashboardOptions() {
+  labDashboardSelect.replaceChildren();
+  labDashboards.forEach((dashboard) => {
+    const option = document.createElement('option');
+    option.value = dashboard.id;
+    option.textContent = dashboard.name;
+    labDashboardSelect.appendChild(option);
+  });
+  labDashboardSelect.value = activeLabDashboardId;
+  document.getElementById('lab-delete-dashboard').disabled = labDashboards.length <= 1;
+}
+
+function loadLabDashboard(dashboard) {
+  labCanvas.querySelectorAll('.lab-device').forEach((device) => device.remove());
+  labCableLayer.replaceChildren();
+  labViewport.scrollLeft = 0;
+  labViewport.scrollTop = 0;
+  labDeviceCount = 0;
+  applyLabCanvasDimensions(
+    Number(dashboard.canvasWidth) || DEFAULT_LAB_CANVAS_WIDTH,
+    Number(dashboard.canvasHeight) || DEFAULT_LAB_CANVAS_HEIGHT
+  );
+  applyLabZoom(Number(dashboard.zoom) || DEFAULT_LAB_ZOOM);
+
+  dashboard.devices.forEach((record) => {
+    if (!labDeviceTemplates[record.type] || !/^lab-device-\d+$/.test(record.id)) return;
+    const left = Number(record.left);
+    const top = Number(record.top);
+    createLabDevice(
+      record.type,
+      Number.isFinite(left) ? left : null,
+      Number.isFinite(top) ? top : null,
+      record.name,
+      record.config && typeof record.config === 'object' ? record.config : {},
+      record.id,
+      false,
+      record.iconScale
+    );
+  });
+  dashboard.cables.forEach((cable) => {
+    if (!['RJ45', 'FO1'].includes(cable.type)) return;
+    const start = labCanvas.querySelector(`[data-device-id="${cable.start}"]`);
+    const end = labCanvas.querySelector(`[data-device-id="${cable.end}"]`);
+    if (start && end) {
+      const startPort = Number(cable.startPort) || getNextAvailableLabPort(start, cable.type);
+      const endPort = Number(cable.endPort) || getNextAvailableLabPort(end, cable.type);
+      drawLabCable(
+        start,
+        end,
+        cable.type,
+        cable.broken,
+        startPort,
+        endPort,
+        cable.startPortSide,
+        cable.endPortSide
+      );
+    }
+  });
+  renderLabDashboardOptions();
+  captureActiveLabDashboard();
+  labUndoSnapshots.set(dashboard.id, JSON.stringify(dashboard));
+  if (!labUndoStacks.has(dashboard.id)) labUndoStacks.set(dashboard.id, []);
+  requestAnimationFrame(redrawLabCables);
+}
+
+function createEmptyLabDashboard(name) {
+  return {
+    id: createLabDashboardId(),
+    name,
+    canvasWidth: DEFAULT_LAB_CANVAS_WIDTH,
+    canvasHeight: DEFAULT_LAB_CANVAS_HEIGHT,
+    zoom: DEFAULT_LAB_ZOOM,
+    devices: [],
+    cables: []
+  };
+}
+
+document.getElementById('lab-add-dashboard').addEventListener('click', () => {
+  const name = window.prompt('Masukkan nama wisata untuk dashboard baru:', 'Wisata Baru');
+  if (name === null) return;
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    alert('Nama dashboard wisata tidak boleh kosong.');
+    return;
+  }
+  captureActiveLabDashboard();
+  const dashboard = createEmptyLabDashboard(trimmedName);
+  labDashboards.push(dashboard);
+  activeLabDashboardId = dashboard.id;
+  loadLabDashboard(dashboard);
+  markLabChanged();
+});
+
+document.getElementById('lab-rename-dashboard').addEventListener('click', () => {
+  const dashboard = getActiveLabDashboard();
+  if (!dashboard) return;
+  const name = window.prompt('Ubah nama dashboard wisata:', dashboard.name);
+  if (name === null) return;
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    alert('Nama dashboard wisata tidak boleh kosong.');
+    return;
+  }
+  dashboard.name = trimmedName;
+  renderLabDashboardOptions();
+  markLabChanged();
+});
+
+document.getElementById('lab-delete-dashboard').addEventListener('click', () => {
+  if (labDashboards.length <= 1) {
+    alert('Minimal harus ada satu dashboard wisata.');
+    return;
+  }
+  const dashboard = getActiveLabDashboard();
+  if (!dashboard || !window.confirm(`Hapus dashboard "${dashboard.name}" beserta semua perangkat dan kabelnya?`)) return;
+  const index = labDashboards.findIndex((item) => item.id === dashboard.id);
+  captureActiveLabDashboard();
+  labDashboards.splice(index, 1);
+  const nextDashboard = labDashboards[Math.min(index, labDashboards.length - 1)];
+  activeLabDashboardId = nextDashboard.id;
+  loadLabDashboard(nextDashboard);
+  markLabChanged();
+});
+
+labDashboardSelect.addEventListener('change', () => {
+  const nextDashboard = labDashboards.find((dashboard) => dashboard.id === labDashboardSelect.value);
+  if (!nextDashboard || nextDashboard.id === activeLabDashboardId) return;
+  captureActiveLabDashboard();
+  activeLabDashboardId = nextDashboard.id;
+  loadLabDashboard(nextDashboard);
+  try {
+    localStorage.setItem(LAB_ACTIVE_DASHBOARD_KEY, activeLabDashboardId);
+  } catch (error) {
+    console.error('Gagal menyimpan pilihan dashboard wisata.', error);
+    updateLabSaveControls('Pilihan dashboard gagal disimpan', true);
+    return;
+  }
+  updateLabSaveControls();
+});
+
+document.getElementById('lab-apply-canvas-size').addEventListener('click', () => {
+  const requestedWidth = Number(labCanvasWidthInput.value);
+  const requestedHeight = Number(labCanvasHeightInput.value);
+  if (!Number.isInteger(requestedWidth) || !Number.isInteger(requestedHeight)
+    || requestedWidth < 800 || requestedWidth > 20000
+    || requestedHeight < 600 || requestedHeight > 20000) {
+    alert('Lebar canvas harus 800–20000 px dan tinggi 600–20000 px.');
+    return;
+  }
+  const requiredWidth = [...labCanvas.querySelectorAll('.lab-device')].reduce((max, device) => (
+    Math.max(
+      max,
+      (Number.parseFloat(device.style.left) || 0)
+        + Math.max(116, 96 * (Number(device.dataset.iconScale) || 1) + 16)
+        + 40
+    )
+  ), 800);
+  const requiredHeight = [...labCanvas.querySelectorAll('.lab-device')].reduce((max, device) => (
+    Math.max(
+      max,
+      (Number.parseFloat(device.style.top) || 0) + device.getBoundingClientRect().height / labZoom + 40
+    )
+  ), 600);
+  applyLabCanvasDimensions(Math.max(requestedWidth, requiredWidth), Math.max(requestedHeight, requiredHeight));
+  markLabChanged();
+});
+
+function updateLabSaveControls(message = null, isError = false) {
+  const saveButton = document.getElementById('lab-save-button');
+  const status = document.getElementById('lab-save-status');
+  if (!saveButton || !status) return;
+  saveButton.disabled = !hasUnsavedLabChanges;
+  status.textContent = isError ? message || 'Gagal menyimpan progres' : '';
+  status.hidden = !isError;
+  status.classList.toggle('error', isError);
+}
+
+function markLabChanged() {
+  const dashboard = getActiveLabDashboard();
+  if (dashboard) {
+    captureActiveLabDashboard();
+    const snapshot = JSON.stringify(dashboard);
+    const previousSnapshot = labUndoSnapshots.get(dashboard.id);
+    if (previousSnapshot !== undefined && previousSnapshot !== snapshot) {
+      const history = labUndoStacks.get(dashboard.id) || [];
+      history.push(previousSnapshot);
+      if (history.length > 100) history.shift();
+      labUndoStacks.set(dashboard.id, history);
+    }
+    labUndoSnapshots.set(dashboard.id, snapshot);
+  }
+  hasUnsavedLabChanges = true;
+  if (labAutoSaveEnabled) {
+    saveLabState();
+    return;
+  }
+  updateLabSaveControls();
+}
+
+function undoLabChange() {
+  const dashboard = getActiveLabDashboard();
+  const history = dashboard ? labUndoStacks.get(dashboard.id) : null;
+  if (!dashboard || !history || !history.length) return false;
+
+  const previousSnapshot = history.pop();
+  const restoredDashboard = JSON.parse(previousSnapshot);
+  const dashboardIndex = labDashboards.findIndex((item) => item.id === dashboard.id);
+  if (dashboardIndex < 0) return false;
+  labDashboards[dashboardIndex] = restoredDashboard;
+  loadLabDashboard(restoredDashboard);
+  hasUnsavedLabChanges = true;
+  if (labAutoSaveEnabled) {
+    saveLabState();
+  } else {
+    updateLabSaveControls('Perubahan terakhir dibatalkan');
+  }
+  return true;
+}
+
+window.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== 'z') return;
+  if (document.getElementById('network-lab').classList.contains('hidden')) return;
+  if (labDeviceDialog.open || labPortSelectDialog.open) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+  event.preventDefault();
+  undoLabChange();
+});
+
+function getLabDeviceDisplayName(type, config, fallbackName) {
+  const template = labDeviceTemplates[type];
+  const hasDeviceSubtype = type === 'SWITCH_HUB' || type === 'FO_CONVERTER';
+  const model = hasDeviceSubtype ? config.deviceSubtype : config.model;
+  if (model) return `${template.name} ${model}`;
+  if (hasDeviceSubtype) return template.name;
+  return fallbackName || template.name;
+}
+
+function updateLabDeviceDisplay(device) {
+  const config = device.labConfig || {};
+  const type = device.dataset.deviceType;
+  const displayName = getLabDeviceDisplayName(type, config, device.dataset.customName);
+  device.querySelector('.lab-device-name').textContent = displayName;
+  const ipLabel = config.ipMode === 'DHCP' ? 'DHCP' : config.ipAddress || '-';
+  const details = [
+    `Lokasi: ${config.location || '-'}`,
+    `IP: ${ipLabel}`
+  ];
+  const info = device.querySelector('.lab-device-info');
+  info.textContent = details.join('\n');
+  info.title = details.join(' · ');
+  device.dataset.customName = displayName;
+}
+
+function createLabDevice(type, left = null, top = null, customName = null, config = {}, id = null, save = true, iconScale = 1) {
+  const template = labDeviceTemplates[type] || labDeviceTemplates.PC;
+  const nextId = id || `lab-device-${labDeviceCount + 1}`;
+  const idNumber = Number(nextId.replace(/^lab-device-/, ''));
+  if (Number.isFinite(idNumber)) labDeviceCount = Math.max(labDeviceCount, idNumber);
+  else labDeviceCount += 1;
+  const device = document.createElement('div');
+  device.className = 'lab-device';
+  device.dataset.deviceId = nextId;
+  device.dataset.iconScale = String(Math.max(0.5, Math.min(2.5, Number(iconScale) || 1)));
+  device.dataset.deviceType = type;
+  const newDeviceIndex = Math.max(0, labDeviceCount - 6);
+  const deviceLeft = left ?? (labViewport.scrollLeft + 60 + (newDeviceIndex % 10) * 210);
+  const deviceTop = top ?? (Math.max(340, labViewport.scrollTop + 40) + Math.floor(newDeviceIndex / 10) * 160);
+  device.style.left = `${deviceLeft}px`;
+  device.style.top = `${deviceTop}px`;
+  const boardWidth = Number.parseFloat(labCanvas.style.width) || 2400;
+  const boardHeight = Number.parseFloat(labCanvas.style.height) || 1800;
+  applyLabCanvasDimensions(
+    Math.max(boardWidth, deviceLeft + 240),
+    Math.max(boardHeight, deviceTop + 220)
+  );
+  device.labConfig = {
+    model: '',
+    ipAddress: '',
+    ipMode: 'Static',
+    routerMode: 'Router',
+    location: '',
+    ssid: '',
+    password: '',
+    deviceSubtype: '',
+    converterSide: 'A',
+    portCount: type === 'SWITCH_HUB' ? 8 : type === 'FO_CONVERTER' ? 1 : 0,
+    portDirections: [],
+    ...config
+  };
+  const displayName = getLabDeviceDisplayName(type, device.labConfig, customName);
+  device.dataset.customName = displayName;
+  const deviceIcon = template.image
+    ? `<img class="lab-device-image" src="${template.image}" alt="${escapeHtml(displayName)}" />`
+    : template.icon;
+  device.innerHTML = `
+    <div class="lab-device-icon">
+      <span class="lab-device-art">${deviceIcon}</span>
+      <button type="button" class="lab-device-resize" aria-label="Ubah ukuran ${escapeHtml(displayName)}" title="Tarik untuk mengubah ukuran">↘</button>
+    </div>
+    <div class="lab-device-name">${escapeHtml(displayName)}</div>
+    <div class="lab-device-info"></div>
+  `;
+  setLabDeviceCssScale(device, Number(device.dataset.iconScale));
+  const resizeHandle = device.querySelector('.lab-device-resize');
+  resizeHandle.addEventListener('pointerdown', startLabDeviceResize);
+  resizeHandle.addEventListener('keydown', resizeLabDeviceWithKeyboard);
+  resizeHandle.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  updateLabDeviceDisplay(device);
+  device.addEventListener('pointerdown', startLabDeviceDrag);
+  device.addEventListener('click', selectLabDevice);
+  labCanvas.appendChild(device);
+  if (save) markLabChanged();
+  return device;
+}
+
+function renderLabPortMappings(count, mappings = [], deviceType = '', defaultSide = 'A') {
+  const container = document.getElementById('lab-port-mappings');
+  const portCount = Math.max(1, Math.min(64, Number.parseInt(count, 10) || 1));
+  container.replaceChildren();
+
+  for (let index = 0; index < portCount; index += 1) {
+    const portNumber = index + 1;
+    const mapping = mappings.find((item) => Number(item.port) === portNumber);
+    const row = document.createElement('label');
+    const isConverter = deviceType === 'FO_CONVERTER';
+    row.className = `lab-port-mapping-row${isConverter ? ' lab-port-mapping-converter' : ''}`;
+    const label = document.createElement('span');
+    label.textContent = isConverter ? `Port ${portNumber} · FO + LAN` : `Port ${portNumber}`;
+    if (isConverter) {
+      const side = document.createElement('select');
+      side.name = 'portSide';
+      side.className = 'lab-port-side';
+      side.setAttribute('aria-label', `Sisi A/B untuk port ${portNumber}`);
+      side.add(new Option('A', 'A'));
+      side.add(new Option('B', 'B'));
+      side.value = mapping?.side || defaultSide;
+      row.append(label, side);
+    } else {
+      row.appendChild(label);
+    }
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.name = 'portDirection';
+    input.className = 'lab-port-direction';
+    input.placeholder = 'Arah / perangkat tujuan';
+    input.value = mapping?.destination || '';
+    row.appendChild(input);
+    container.appendChild(row);
+  }
+}
+
+function openLabDeviceDialog(type, device = null) {
+  pendingLabDeviceType = type;
+  editingLabDevice = device;
+  const title = document.getElementById('lab-device-dialog-title');
+  const isSwitchOrConverter = type === 'SWITCH_HUB' || type === 'FO_CONVERTER';
+  document.getElementById('lab-general-device-config').classList.toggle('hidden', isSwitchOrConverter);
+  document.getElementById('lab-network-device-config').classList.toggle('hidden', !isSwitchOrConverter);
+  document.getElementById('lab-converter-port-hint').classList.toggle('hidden', type !== 'FO_CONVERTER');
+  document.getElementById('lab-device-type-label').textContent =
+    type === 'FO_CONVERTER' ? 'Tipe converter' : 'Tipe switch';
+  document.getElementById('lab-device-dialog-description').textContent = isSwitchOrConverter
+    ? type === 'FO_CONVERTER'
+      ? 'Atur jumlah port, konektor FO/LAN, dan sisi A/B untuk setiap port.'
+      : 'Atur jenis switch, jumlah port, dan tujuan koneksi setiap port.'
+    : 'Konfigurasi dan password Wi-Fi disimpan pada browser ini.';
+  const portCountField = labDeviceForm.elements.namedItem('portCount');
+  portCountField.required = isSwitchOrConverter;
+  portCountField.disabled = !isSwitchOrConverter;
+  const deviceSubtypeField = labDeviceForm.elements.namedItem('deviceSubtype');
+  deviceSubtypeField.required = isSwitchOrConverter;
+  deviceSubtypeField.disabled = !isSwitchOrConverter;
+  document.getElementById('lab-delete-device').classList.toggle('hidden', !device);
+  title.textContent = device ? 'Edit konfigurasi perangkat' : `Tambah ${labDeviceTemplates[type].name}`;
+  labDeviceForm.reset();
+  const config = device?.labConfig || {};
+  Object.entries(config).forEach(([key, value]) => {
+    const field = labDeviceForm.elements.namedItem(key);
+    if (field && !Array.isArray(value)) field.value = value;
+  });
+  if (isSwitchOrConverter) {
+    const defaultPortCount = type === 'SWITCH_HUB' ? 8 : 1;
+    portCountField.value = String(config.portCount || defaultPortCount);
+    renderLabPortMappings(
+      portCountField.value,
+      config.portDirections || [],
+      type,
+      config.converterSide || 'A'
+    );
+    labDeviceForm.elements.namedItem('deviceSubtype').focus();
+  } else {
+    labDeviceForm.elements.namedItem('model').focus();
+  }
+  labDeviceDialog.showModal();
+}
+
+function closeLabDeviceDialog() {
+  labDeviceDialog.close();
+  pendingLabDeviceType = null;
+  editingLabDevice = null;
+}
+
+document.getElementById('lab-delete-device').addEventListener('click', () => {
+  if (!editingLabDevice) return;
+  const deviceId = editingLabDevice.dataset.deviceId;
+  const deviceName = editingLabDevice.dataset.customName;
+  if (!window.confirm(`Hapus perangkat "${deviceName}" dan semua kabel yang terhubung?`)) return;
+
+  labCableLayer.querySelectorAll('line').forEach((line) => {
+    if (line.dataset.start === deviceId || line.dataset.end === deviceId) line.parentElement.remove();
+  });
+  editingLabDevice.remove();
+  closeLabDeviceDialog();
+  redrawLabCables();
+  markLabChanged();
+});
+
+labDeviceForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!pendingLabDeviceType) return;
+
+  const formData = new FormData(labDeviceForm);
+  const isSwitchOrConverter = pendingLabDeviceType === 'SWITCH_HUB' || pendingLabDeviceType === 'FO_CONVERTER';
+  const config = isSwitchOrConverter
+    ? {
+        deviceSubtype: String(formData.get('deviceSubtype') || '').trim(),
+        ipAddress: String(formData.get('ipAddress') || '').trim(),
+        location: String(formData.get('location') || '').trim(),
+        portCount: Number.parseInt(String(formData.get('portCount') || '0'), 10),
+        portDirections: formData.getAll('portDirection').map((destination, index) => ({
+          port: index + 1,
+          destination: String(destination).trim(),
+          ...(pendingLabDeviceType === 'FO_CONVERTER'
+            ? { side: String(formData.getAll('portSide')[index] || 'A') }
+            : {})
+        }))
+      }
+    : {
+        model: String(formData.get('model') || '').trim(),
+        ipAddress: String(formData.get('ipAddress') || '').trim(),
+        ipMode: String(formData.get('ipMode') || 'Static'),
+        routerMode: String(formData.get('routerMode') || 'Router'),
+        location: String(formData.get('location') || '').trim(),
+        ssid: String(formData.get('ssid') || '').trim(),
+        password: String(formData.get('password') || '')
+      };
+
+  if (editingLabDevice) {
+    editingLabDevice.labConfig = config;
+    updateLabDeviceDisplay(editingLabDevice);
+    markLabChanged();
+  } else {
+    const template = labDeviceTemplates[pendingLabDeviceType];
+    const displayName = config.model ? `${template.name} ${config.model}` : template.name;
+    createLabDevice(pendingLabDeviceType, null, null, displayName, config);
+  }
+  closeLabDeviceDialog();
+});
+
+document.getElementById('lab-device-dialog-close').addEventListener('click', closeLabDeviceDialog);
+document.getElementById('lab-device-dialog-cancel').addEventListener('click', closeLabDeviceDialog);
+labDeviceForm.elements.namedItem('portCount').addEventListener('input', (event) => {
+  const mappings = [...labDeviceForm.querySelectorAll('.lab-port-direction')].map((input, index) => ({
+    port: index + 1,
+    destination: input.value,
+    side: labDeviceForm.querySelectorAll('.lab-port-side')[index]?.value
+  }));
+  renderLabPortMappings(
+    event.currentTarget.value,
+    mappings,
+    pendingLabDeviceType,
+    editingLabDevice?.labConfig?.converterSide || 'A'
+  );
+});
+
+function startLabDeviceDrag(event) {
+  if (event.target.closest('button')) return;
+  const device = event.currentTarget;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  const startLeft = Number.parseFloat(device.style.left) || 0;
+  const startTop = Number.parseFloat(device.style.top) || 0;
+  device.setPointerCapture(event.pointerId);
+
+  const move = (moveEvent) => {
+    device.dataset.dragged = 'true';
+    const scale = Number(device.dataset.iconScale) || 1;
+    const boardWidth = Number.parseFloat(labCanvas.style.width) || DEFAULT_LAB_CANVAS_WIDTH;
+    const boardHeight = Number.parseFloat(labCanvas.style.height) || DEFAULT_LAB_CANVAS_HEIGHT;
+    const deviceWidth = Math.max(116, 96 * scale + 16);
+    const deviceHeight = device.getBoundingClientRect().height / labZoom;
+    const left = Math.max(0, Math.min(boardWidth - deviceWidth, startLeft + (moveEvent.clientX - startX) / labZoom));
+    const top = Math.max(0, Math.min(boardHeight - deviceHeight, startTop + (moveEvent.clientY - startY) / labZoom));
+    device.style.left = `${left}px`;
+    device.style.top = `${top}px`;
+    redrawLabCables();
+  };
+
+  const stop = () => {
+    device.removeEventListener('pointermove', move);
+    device.removeEventListener('pointerup', stop);
+    if (device.dataset.dragged) {
+      markLabChanged();
+      setTimeout(() => delete device.dataset.dragged, 0);
+    }
+  };
+
+  device.addEventListener('pointermove', move);
+  device.addEventListener('pointerup', stop);
+}
+
+function setLabDeviceScale(device, requestedScale) {
+  const scale = Math.max(0.5, Math.min(2.5, requestedScale));
+  device.dataset.iconScale = String(scale);
+  setLabDeviceCssScale(device, scale);
+  const left = Number.parseFloat(device.style.left) || 0;
+  const top = Number.parseFloat(device.style.top) || 0;
+  const width = Number.parseFloat(labCanvas.style.width) || DEFAULT_LAB_CANVAS_WIDTH;
+  const height = Number.parseFloat(labCanvas.style.height) || DEFAULT_LAB_CANVAS_HEIGHT;
+  applyLabCanvasDimensions(
+    Math.max(width, left + 116 * scale + 40),
+    Math.max(height, top + 88 * scale + 60)
+  );
+  redrawLabCables();
+}
+
+function setLabDeviceCssScale(device, scale) {
+  device.style.setProperty('--lab-device-scale', String(scale));
+  device.style.setProperty('--lab-device-width', `${96 * scale}px`);
+  device.style.setProperty('--lab-device-height', `${68 * scale}px`);
+  device.style.setProperty('--lab-device-font-size', `${44 * scale}px`);
+}
+
+function resizeLabDeviceWithKeyboard(event) {
+  const scaleDelta = {
+    ArrowDown: 0.1,
+    ArrowRight: 0.1,
+    ArrowLeft: -0.1,
+    ArrowUp: -0.1
+  }[event.key];
+  if (!scaleDelta) return;
+  event.preventDefault();
+  const device = event.currentTarget.closest('.lab-device');
+  setLabDeviceScale(device, (Number(device.dataset.iconScale) || 1) + scaleDelta);
+  markLabChanged();
+}
+
+function startLabDeviceResize(event) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+
+  const handle = event.currentTarget;
+  const device = handle.closest('.lab-device');
+  const initialScale = Number(device.dataset.iconScale) || 1;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let resized = false;
+  handle.setPointerCapture(event.pointerId);
+
+  const move = (moveEvent) => {
+    const delta = (moveEvent.clientX - startX + moveEvent.clientY - startY) / (2 * labZoom);
+    setLabDeviceScale(device, initialScale + delta / 96);
+    resized = true;
+  };
+
+  const stop = () => {
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', stop);
+    handle.removeEventListener('pointercancel', stop);
+    if (resized) markLabChanged();
+  };
+
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', stop);
+  handle.addEventListener('pointercancel', stop);
+}
+
+async function selectLabDevice(event) {
+  const device = event.currentTarget;
+  if (device.dataset.dragged || labCableStatusMode) return;
+  if (!document.body.classList.contains('lab-cable-mode')) {
+    openLabDeviceDialog(device.dataset.deviceType, device);
+    return;
+  }
+
+  if (!labCableStartId) {
+    const portSelection = await chooseLabDevicePort(device, labCableType);
+    if (isLabPortManagedDevice(device) && portSelection === null) return;
+    document.querySelectorAll('.lab-device.selected').forEach((item) => item.classList.remove('selected'));
+    device.classList.add('selected');
+    labCableStartId = device.dataset.deviceId;
+    labCableStartPort = portSelection?.port ?? null;
+    labCableStartSide = portSelection?.side ?? null;
+    document.getElementById('lab-add-cable').textContent =
+      labCableType === 'FO1' ? 'Fiber: pilih hilir' : 'RJ45: pilih hilir';
+    return;
+  }
+
+  if (labCableStartId === device.dataset.deviceId) return;
+  const start = labCanvas.querySelector(`[data-device-id="${labCableStartId}"]`);
+  const endSelection = await chooseLabDevicePort(device, labCableType);
+  if (isLabPortManagedDevice(device) && endSelection === null) return;
+  const endPort = endSelection?.port ?? null;
+  const endSide = endSelection?.side ?? null;
+  if (start) {
+    drawLabCable(
+      start,
+      device,
+      labCableType,
+      false,
+      labCableStartPort,
+      endPort,
+      labCableStartSide,
+      endSide
+    );
+    setLabConverterPortSide(start, labCableStartPort, labCableStartSide);
+    setLabConverterPortSide(device, endPort, endSide);
+  }
+  labCableStartId = null;
+  labCableStartPort = null;
+  labCableStartSide = null;
+  document.body.classList.remove('lab-cable-mode');
+  document.querySelectorAll('.lab-device.selected').forEach((item) => item.classList.remove('selected'));
+  document.getElementById('lab-add-cable').textContent = 'Tambah kabel';
+  markLabChanged();
+}
+
+function getLabDeviceCenter(device) {
+  const bounds = device.getBoundingClientRect();
+  return {
+    x: (Number.parseFloat(device.style.left) || 0) + bounds.width / labZoom / 2,
+    y: (Number.parseFloat(device.style.top) || 0) + bounds.height / labZoom / 2
+  };
+}
+
+function isLabPortManagedDevice(device) {
+  return ['SW', 'SWITCH_HUB', 'FO_CONVERTER'].includes(device.dataset.deviceType);
+}
+
+function getLabDevicePortCount(device) {
+  const defaultCount = ['SW', 'SWITCH_HUB'].includes(device.dataset.deviceType)
+    ? 8
+    : device.dataset.deviceType === 'FO_CONVERTER' ? 1 : 2;
+  return Math.max(1, Math.min(64, Number.parseInt(device.labConfig?.portCount, 10) || defaultCount));
+}
+
+function getLabDevicePortPosition(device, portNumber, cableType = null) {
+  if (!portNumber || !isLabPortManagedDevice(device)) return getLabDeviceCenter(device);
+  const scale = Number(device.dataset.iconScale) || 1;
+  const iconWidth = 96 * scale;
+  const portCount = getLabDevicePortCount(device);
+  const left = Number.parseFloat(device.style.left) || 0;
+  const top = Number.parseFloat(device.style.top) || 0;
+  const converterOffset = device.dataset.deviceType === 'FO_CONVERTER'
+    ? (cableType === 'FO1' ? -6 : 6) * scale
+    : 0;
+  return {
+    x: left + 58 - iconWidth / 2 + iconWidth * portNumber / (portCount + 1) + converterOffset,
+    y: top + 9 + 68 * scale
+  };
+}
+
+function isLabPortInUse(device, portNumber, cableType) {
+  const deviceId = device.dataset.deviceId;
+  return [...labCableLayer.querySelectorAll('line')].some((line) => (
+    (line.dataset.start === deviceId && Number(line.dataset.startPort) === portNumber)
+    || (line.dataset.end === deviceId && Number(line.dataset.endPort) === portNumber)
+  ) && (device.dataset.deviceType !== 'FO_CONVERTER' || line.dataset.cableType === cableType));
+}
+
+function getNextAvailableLabPort(device, cableType = null) {
+  if (!isLabPortManagedDevice(device)) return null;
+  for (let portNumber = 1; portNumber <= getLabDevicePortCount(device); portNumber += 1) {
+    if (!isLabPortInUse(device, portNumber, cableType)) return portNumber;
+  }
+  return null;
+}
+
+function getLabConverterPortSide(device, portNumber) {
+  const mapping = device.labConfig?.portDirections?.find((item) => Number(item.port) === portNumber);
+  return mapping?.side || device.labConfig?.converterSide || 'A';
+}
+
+function setLabConverterPortSide(device, portNumber, side) {
+  if (device?.dataset.deviceType !== 'FO_CONVERTER' || !portNumber || !['A', 'B'].includes(side)) return;
+  const config = device.labConfig || {};
+  const portDirections = Array.isArray(config.portDirections) ? [...config.portDirections] : [];
+  const mapping = portDirections.find((item) => Number(item.port) === portNumber);
+  if (mapping) {
+    mapping.side = side;
+  } else {
+    portDirections.push({ port: portNumber, destination: '', side });
+  }
+  device.labConfig = { ...config, portDirections };
+  updateLabDeviceDisplay(device);
+}
+
+function updateLabPortSideSelection() {
+  const device = labCanvas.querySelector(`[data-device-id="${labPortSelect.dataset.deviceId}"]`);
+  if (!device || device.dataset.deviceType !== 'FO_CONVERTER') return;
+  labPortSelectSide.value = getLabConverterPortSide(device, Number(labPortSelect.value));
+}
+
+labPortSelect.addEventListener('change', updateLabPortSideSelection);
+
+function chooseLabDevicePort(device, cableType) {
+  if (!isLabPortManagedDevice(device)) return Promise.resolve(null);
+  const portCount = getLabDevicePortCount(device);
+  const directions = Array.isArray(device.labConfig?.portDirections)
+    ? device.labConfig.portDirections
+    : [];
+  labPortSelect.replaceChildren();
+  const firstAvailablePort = getNextAvailableLabPort(device, cableType);
+  const isConverter = device.dataset.deviceType === 'FO_CONVERTER';
+  const connectorType = isConverter
+    ? cableType === 'FO1' ? 'FO' : 'LAN'
+    : '';
+  labPortSelectSideField.classList.toggle('hidden', !isConverter);
+  labPortSelect.dataset.deviceId = device.dataset.deviceId;
+
+  for (let portNumber = 1; portNumber <= portCount; portNumber += 1) {
+    const option = document.createElement('option');
+    const direction = String(
+      directions.find((mapping) => Number(mapping.port) === portNumber)?.destination || ''
+    ).trim();
+    const isUsed = isLabPortInUse(device, portNumber, cableType);
+    option.value = String(portNumber);
+    const side = isConverter ? ` — ${getLabConverterPortSide(device, portNumber)}` : '';
+    option.textContent =
+      `Port ${portNumber}${connectorType ? ` ${connectorType}` : ''}${side}${direction ? ` · ${direction}` : ''}${isUsed ? ' (dipakai)' : ''}`;
+    option.disabled = isUsed;
+    labPortSelect.appendChild(option);
+  }
+
+  if (firstAvailablePort === null) {
+    alert(`Semua port${connectorType ? ` ${connectorType}` : ''} pada ${device.dataset.customName} sudah digunakan.`);
+    return Promise.resolve(null);
+  }
+
+  labPortSelect.value = String(firstAvailablePort);
+  updateLabPortSideSelection();
+  document.getElementById('lab-port-select-title').textContent =
+    `Pilih port — ${device.dataset.customName}`;
+  document.querySelector('#lab-port-select-dialog .lab-dialog-header p').textContent = isConverter
+    ? 'Pilih konektor kabel dan sisi pasangan converter untuk port ini.'
+    : 'Pilih port yang akan dipakai untuk kabel ini.';
+
+  return new Promise((resolve) => {
+    labPortSelectDialog.returnValue = '';
+    labPortSelectDialog.addEventListener('close', () => {
+      resolve(labPortSelectDialog.returnValue === 'select'
+        ? {
+            port: Number(labPortSelect.value),
+            side: isConverter ? labPortSelectSide.value : null
+          }
+        : null);
+    }, { once: true });
+    labPortSelectDialog.showModal();
+  });
+}
+
+function getLabPortLabel(device, portNumber, cableType, side) {
+  const connectorType = device.dataset.deviceType === 'FO_CONVERTER'
+    ? cableType === 'FO1' ? ' FO' : ' LAN'
+    : '';
+  const resolvedSide = side || (
+    device.dataset.deviceType === 'FO_CONVERTER'
+      ? getLabConverterPortSide(device, portNumber)
+      : ''
+  );
+  const sideLabel = resolvedSide ? ` (${resolvedSide})` : '';
+  return `Port ${portNumber}${connectorType}${sideLabel}`;
+}
+
+function updateLabCableAppearance(line) {
+  const isBroken = line.dataset.broken === 'true';
+  const isOutage = isBroken || line.dataset.outage === 'true';
+  const cableType = line.dataset.cableType;
+  line.setAttribute('stroke', isOutage ? '#ef4444' : cableType === 'FO1' ? '#f97316' : '#2563eb');
+  line.setAttribute('stroke-width', isBroken ? '5' : isOutage ? '4' : cableType === 'FO1' ? '3' : '4');
+  line.setAttribute('stroke-dasharray', isBroken ? '10 7' : 'none');
+  const status = isBroken ? 'putus' : isOutage ? 'jalur terdampak' : 'terhubung';
+  const start = labCanvas.querySelector(`[data-device-id="${line.dataset.start}"]`);
+  const end = labCanvas.querySelector(`[data-device-id="${line.dataset.end}"]`);
+  const ports = [
+    line.dataset.startPort && start
+      ? `hulu ${getLabPortLabel(start, Number(line.dataset.startPort), cableType, line.dataset.startPortSide)}`
+      : '',
+    line.dataset.endPort && end
+      ? `hilir ${getLabPortLabel(end, Number(line.dataset.endPort), cableType, line.dataset.endPortSide)}`
+      : ''
+  ].filter(Boolean);
+  line.setAttribute(
+    'aria-label',
+    `${cableType === 'FO1' ? 'Fiber Optic 1 Core' : 'Kabel LAN RJ45'}: ${status}${ports.length ? ` (${ports.join(' → ')})` : ''}`
+  );
+}
+
+let labCableStatusMode = false;
+
+function setLabCableStatusMode(isEnabled) {
+  labCableStatusMode = isEnabled;
+  document.body.classList.toggle('lab-cable-status-mode', isEnabled);
+  const button = document.getElementById('lab-toggle-cable-status');
+  button.classList.toggle('lab-btn-active', isEnabled);
+  button.setAttribute('aria-pressed', String(isEnabled));
+  const actionLabels = {
+    connected: 'Terhubung',
+    broken: 'Putus',
+    delete: 'Hapus kabel'
+  };
+  const selectedAction = actionLabels[labCableStatusSelect.value] || 'Terhubung';
+  button.textContent = isEnabled ? `Pilih: ${selectedAction}` : 'Pilih kabel';
+  button.title = isEnabled
+    ? `Klik kabel untuk ${selectedAction.toLowerCase()}`
+    : 'Pilih aksi, lalu klik tombol ini dan kabel yang ingin diubah';
+}
+
+function drawLabCable(
+  start,
+  end,
+  cableType = 'RJ45',
+  broken = false,
+  startPort = null,
+  endPort = null,
+  startPortSide = null,
+  endPortSide = null
+) {
+  const cableGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('data-start', start.dataset.deviceId);
+  line.setAttribute('data-end', end.dataset.deviceId);
+  line.setAttribute('data-cable-type', cableType);
+  line.dataset.startPort = startPort ? String(startPort) : '';
+  line.dataset.endPort = endPort ? String(endPort) : '';
+  line.dataset.startPortSide = startPortSide || '';
+  line.dataset.endPortSide = endPortSide || '';
+  line.dataset.broken = String(broken);
+  line.setAttribute('stroke-linecap', 'round');
+  updateLabCableAppearance(line);
+  cableGroup.appendChild(line);
+
+  if (startPort) {
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.classList.add('lab-cable-port-label', 'lab-cable-start-port');
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('dominant-baseline', 'central');
+    label.setAttribute('pointer-events', 'none');
+    label.textContent = getLabPortLabel(start, startPort, cableType, startPortSide);
+    cableGroup.appendChild(label);
+  }
+  if (endPort) {
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.classList.add('lab-cable-port-label', 'lab-cable-end-port');
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('dominant-baseline', 'central');
+    label.setAttribute('pointer-events', 'none');
+    label.textContent = getLabPortLabel(end, endPort, cableType, endPortSide);
+    cableGroup.appendChild(label);
+  }
+
+  line.addEventListener('click', (event) => {
+    if (!labCableStatusMode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (labCableStatusSelect.value === 'delete') {
+      if (!window.confirm('Hapus kabel ini?')) return;
+      cableGroup.remove();
+      updateLabDeviceConnectionStates();
+      markLabChanged();
+      return;
+    }
+
+    const shouldBeBroken = labCableStatusSelect.value === 'broken';
+    if ((line.dataset.broken === 'true') === shouldBeBroken) return;
+    line.dataset.broken = String(shouldBeBroken);
+    updateLabDeviceConnectionStates();
+    markLabChanged();
+  });
+  labCableLayer.appendChild(cableGroup);
+  redrawLabCables();
+}
+
+function positionLabCablePortLabel(label, device, endpoint, towardPoint) {
+  const deltaX = towardPoint.x - endpoint.x;
+  const deltaY = towardPoint.y - endpoint.y;
+  const length = Math.hypot(deltaX, deltaY) || 1;
+  const directionX = deltaX / length;
+  const directionY = deltaY / length;
+  let distance = 14 / labZoom;
+
+  if (device.dataset.deviceType === 'FO_CONVERTER') {
+    distance = 112 / labZoom;
+  } else if (!isLabPortManagedDevice(device)) {
+    const bounds = device.getBoundingClientRect();
+    const halfWidth = bounds.width / labZoom / 2;
+    const halfHeight = bounds.height / labZoom / 2;
+    const horizontalEdge = Math.abs(directionX) > 0 ? halfWidth / Math.abs(directionX) : Infinity;
+    const verticalEdge = Math.abs(directionY) > 0 ? halfHeight / Math.abs(directionY) : Infinity;
+    distance += Math.min(horizontalEdge, verticalEdge) + 10 / labZoom;
+  }
+
+  label.setAttribute('x', String(endpoint.x + directionX * distance));
+  label.setAttribute('y', String(endpoint.y + directionY * distance));
+  label.setAttribute('font-size', String(10 / labZoom));
+  label.setAttribute('stroke-width', String(3 / labZoom));
+}
+
+function redrawLabCables() {
+  labCableLayer.querySelectorAll('line').forEach((line) => {
+    const start = labCanvas.querySelector(`[data-device-id="${line.dataset.start}"]`);
+    const end = labCanvas.querySelector(`[data-device-id="${line.dataset.end}"]`);
+    if (!start || !end) return;
+    const a = getLabDevicePortPosition(start, Number(line.dataset.startPort), line.dataset.cableType);
+    const b = getLabDevicePortPosition(end, Number(line.dataset.endPort), line.dataset.cableType);
+    line.setAttribute('x1', a.x);
+    line.setAttribute('y1', a.y);
+    line.setAttribute('x2', b.x);
+    line.setAttribute('y2', b.y);
+    const startLabel = line.parentElement.querySelector('.lab-cable-start-port');
+    if (startLabel) positionLabCablePortLabel(startLabel, end, b, a);
+    const endLabel = line.parentElement.querySelector('.lab-cable-end-port');
+    if (endLabel) positionLabCablePortLabel(endLabel, start, a, b);
+  });
+  updateLabDeviceConnectionStates();
+}
+
+function updateLabDeviceConnectionStates() {
+  const lines = [...labCableLayer.querySelectorAll('line')];
+  const downstreamConnections = new Map();
+  lines.forEach((line) => {
+    const startId = line.dataset.start;
+    const endId = line.dataset.end;
+    if (!downstreamConnections.has(startId)) downstreamConnections.set(startId, new Set());
+    downstreamConnections.get(startId).add(endId);
+  });
+
+  const affectedDeviceIds = new Set();
+  lines.filter((line) => line.dataset.broken === 'true').forEach((line) => {
+    const pending = [line.dataset.end];
+    while (pending.length) {
+      const deviceId = pending.pop();
+      if (affectedDeviceIds.has(deviceId)) continue;
+      affectedDeviceIds.add(deviceId);
+      downstreamConnections.get(deviceId)?.forEach((neighborId) => pending.push(neighborId));
+    }
+  });
+
+  lines.forEach((line) => {
+    const isOutage = line.dataset.broken === 'true'
+      || (affectedDeviceIds.has(line.dataset.start) && affectedDeviceIds.has(line.dataset.end));
+    line.dataset.outage = String(isOutage);
+    updateLabCableAppearance(line);
+  });
+  labCanvas.querySelectorAll('.lab-device').forEach((device) => {
+    device.classList.toggle('connection-broken', affectedDeviceIds.has(device.dataset.deviceId));
+  });
+}
+
+document.getElementById('lab-add-device').addEventListener('click', () => {
+  if (labCableStatusMode) setLabCableStatusMode(false);
+  labDeviceMenu.classList.toggle('hidden');
+});
+
+labDeviceMenu.querySelectorAll('[data-device]').forEach((button) => {
+  button.addEventListener('click', () => {
+    openLabDeviceDialog(button.dataset.device);
+    labDeviceMenu.classList.add('hidden');
+  });
+});
+
+document.getElementById('lab-add-cable').addEventListener('click', (event) => {
+  if (labCableStatusMode) setLabCableStatusMode(false);
+  labCableMenu.classList.toggle('hidden');
+  labDeviceMenu.classList.add('hidden');
+  document.getElementById('lab-add-cable').textContent = 'Tambah kabel';
+});
+
+document.getElementById('lab-toggle-cable-status').addEventListener('click', () => {
+  if (labCableStatusMode) {
+    setLabCableStatusMode(false);
+    return;
+  }
+  labCableStartId = null;
+  labCableStartPort = null;
+  labCableStartSide = null;
+  labCableType = null;
+  document.body.classList.remove('lab-cable-mode');
+  document.querySelectorAll('.lab-device.selected').forEach((item) => item.classList.remove('selected'));
+  document.getElementById('lab-add-cable').textContent = 'Tambah kabel';
+  labDeviceMenu.classList.add('hidden');
+  labCableMenu.classList.add('hidden');
+  setLabCableStatusMode(true);
+});
+
+labCableStatusSelect.addEventListener('change', () => {
+  if (labCableStatusMode) setLabCableStatusMode(true);
+});
+
+labCableMenu.querySelectorAll('[data-cable-type]').forEach((button) => {
+  button.addEventListener('click', () => {
+    labCableType = button.dataset.cableType;
+    labCableStartId = null;
+    labCableStartPort = null;
+    labCableStartSide = null;
+    document.body.classList.add('lab-cable-mode');
+    labCableMenu.classList.add('hidden');
+    document.getElementById('lab-add-cable').textContent =
+      labCableType === 'FO1'
+        ? 'Fiber 1 Core: pilih hulu → hilir'
+        : 'RJ45: pilih hulu → hilir';
+  });
+});
+
+const storedLabState = loadLabState();
+const savedLabDashboards = loadSavedLabDashboards();
+if (savedLabDashboards && savedLabDashboards.length) {
+  labDashboards = savedLabDashboards.map((dashboard) => ({
+    canvasWidth: DEFAULT_LAB_CANVAS_WIDTH,
+    canvasHeight: DEFAULT_LAB_CANVAS_HEIGHT,
+    zoom: DEFAULT_LAB_ZOOM,
+    ...dashboard
+  }));
+  const savedActiveDashboardId = localStorage.getItem(LAB_ACTIVE_DASHBOARD_KEY);
+  activeLabDashboardId = labDashboards.some((dashboard) => dashboard.id === savedActiveDashboardId)
+    ? savedActiveDashboardId
+    : labDashboards[0].id;
+  loadLabDashboard(getActiveLabDashboard());
+} else {
+  const dashboard = createEmptyLabDashboard('Wisata 1');
+  if (storedLabState) {
+    const allDevicesAtOrigin = storedLabState.devices.length > 1
+      && storedLabState.devices.every((record) => Number(record.left) === 0 && Number(record.top) === 0);
+    const isLegacySample = storedLabState.version !== 2
+      && storedLabState.devices.length === 5
+      && storedLabState.devices.every((record, index) => (
+        record.id === `lab-device-${index + 1}`
+        && record.name === ['PC1', 'PC2', 'SW1', 'R1', 'Server'][index]
+      ));
+    const migratePositions = allDevicesAtOrigin || isLegacySample;
+    const legacyPositions = [[60, 90], [60, 300], [240, 195], [430, 195], [700, 195]];
+    dashboard.devices = storedLabState.devices.map((record, index) => {
+      if (!labDeviceTemplates[record.type] || !/^lab-device-\d+$/.test(record.id)) return null;
+      const migratedPosition = legacyPositions[index] || [70 + (index % 10) * 210, 340 + Math.floor(index / 10) * 160];
+      const left = migratePositions ? migratedPosition[0] : Number(record.left);
+      const top = migratePositions ? migratedPosition[1] : Number(record.top);
+      return {
+        ...record,
+        left: Number.isFinite(left) ? left : migratedPosition[0],
+        top: Number.isFinite(top) ? top : migratedPosition[1]
+      };
+    }).filter(Boolean);
+    dashboard.cables = [...storedLabState.cables];
+    if (isLegacySample && dashboard.cables.length === 0) {
+      dashboard.cables = [
+        { start: 'lab-device-1', end: 'lab-device-3', type: 'RJ45' },
+        { start: 'lab-device-2', end: 'lab-device-3', type: 'RJ45' },
+        { start: 'lab-device-3', end: 'lab-device-4', type: 'RJ45' },
+        { start: 'lab-device-4', end: 'lab-device-5', type: 'FO1' }
+      ];
+    }
+  }
+
+  labDashboards = [dashboard];
+  activeLabDashboardId = dashboard.id;
+  loadLabDashboard(dashboard);
+  if (!storedLabState) {
+    const pc1 = createLabDevice('PC', 60, 90, 'PC1', {}, null, false);
+    const pc2 = createLabDevice('PC', 60, 300, 'PC2', {}, null, false);
+    const sw = createLabDevice('SW', 240, 195, 'SW1', {}, null, false);
+    const router = createLabDevice('R1', 430, 195, 'R1', {}, null, false);
+    const server = createLabDevice('Server', 700, 195, 'Server', {}, null, false);
+    drawLabCable(pc1, sw, 'RJ45', false, null, getNextAvailableLabPort(sw));
+    drawLabCable(pc2, sw, 'RJ45', false, null, getNextAvailableLabPort(sw));
+    drawLabCable(sw, router, 'RJ45', false, getNextAvailableLabPort(sw), null);
+    drawLabCable(router, server, 'FO1');
+  }
+  saveLabState();
+}
+updateLabSaveControls();
