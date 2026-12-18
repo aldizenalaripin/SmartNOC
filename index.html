@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261218-6" />
+  <link rel="stylesheet" href="style.css?v=20261218-7" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -447,7 +447,7 @@
           </label>
         </div>
         <div class="lab-config-grid hidden" id="lab-network-device-config">
-          <label>
+          <label id="lab-device-subtype-field">
             <span id="lab-device-type-label">Tipe perangkat</span>
             <input name="deviceSubtype" type="text" placeholder="Masukkan tipe perangkat" />
           </label>
@@ -456,15 +456,15 @@
           </label>
           <div class="lab-port-mappings-field">
             <strong>Pilihan arah tiap port</strong>
-            <p class="lab-converter-port-hint hidden" id="lab-converter-port-hint">Setiap port memiliki konektor FO dan LAN serta pilihan sisi A/B. Saat menarik kabel, pilih sisi yang dipakai.</p>
+            <p class="lab-converter-port-hint hidden" id="lab-converter-port-hint">Setiap port memiliki konektor FO/LAN dan sisi A/B. Pilih sisi yang dipakai saat menarik kabel.</p>
             <div class="lab-port-mappings" id="lab-port-mappings"></div>
           </div>
         </div>
         <div class="lab-config-grid" id="lab-shared-device-config">
-          <label>IP Address
+          <label id="lab-ip-address-field">IP Address
             <input name="ipAddress" type="text" inputmode="decimal" placeholder="192.168.1.1" />
           </label>
-          <label>Lokasi perangkat
+          <label id="lab-location-field">Lokasi perangkat
             <input name="location" type="text" placeholder="Contoh: Ruang server" />
           </label>
         </div>
@@ -481,7 +481,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261218-16"></script>
+  <script src="app.js?v=20261218-18"></script>
   <script src="supabase-integration.js?v=20261218-2"></script>
 </body>
 </html>
