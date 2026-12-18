@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261218-7" />
+  <link rel="stylesheet" href="style.css?v=20261218-8" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -381,7 +381,8 @@
       </div>
     </div>
 
-    <div class="lab-canvas" id="lab-canvas">
+    <div class="lab-selection-hint">Tarik area kosong untuk memilih beberapa perangkat. Seret pilihan untuk memindahkan bersama. Tahan Space + tarik untuk menggeser kanvas.</div>
+    <div class="lab-canvas" id="lab-canvas" tabindex="0" aria-label="Kanvas Network Lab">
       <div class="lab-board" id="lab-board">
         <svg class="lab-cable-layer" id="lab-cable-layer" width="2400" height="1800" aria-hidden="true"></svg>
       </div>
@@ -481,7 +482,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261218-18"></script>
+  <script src="app.js?v=20261218-20"></script>
   <script src="supabase-integration.js?v=20261218-2"></script>
 </body>
 </html>
