@@ -2209,7 +2209,7 @@ labDashboardSelect.addEventListener('change', () => {
     updateLabSaveControls('Pilihan dashboard gagal disimpan', true);
     return;
   }
-  updateLabSaveControls();
+  markLabChanged();
 });
 
 document.getElementById('lab-apply-canvas-size').addEventListener('click', () => {
