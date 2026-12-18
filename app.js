@@ -1877,6 +1877,14 @@ const labDeviceTemplates = {
   FO_CONVERTER: { image: 'assets/converter-fo.png', name: 'Converter' }
 };
 
+function isLabConverterType(type) {
+  return type === 'FO_CONVERTER' || type === 'CONVERTER_3_PORT';
+}
+
+function hidesLabDeviceIp(type) {
+  return ['SWITCH_HUB', 'FO_CONVERTER', 'CONVERTER_3_PORT'].includes(type);
+}
+
 function loadLabState() {
   try {
     const stored = localStorage.getItem(LAB_STORAGE_KEY);
@@ -2335,11 +2343,11 @@ function updateLabDeviceDisplay(device) {
   const type = device.dataset.deviceType;
   const displayName = getLabDeviceDisplayName(type, config, device.dataset.customName);
   device.querySelector('.lab-device-name').textContent = displayName;
-  const ipLabel = config.ipMode === 'DHCP' ? 'DHCP' : config.ipAddress || '-';
-  const details = [
-    `Lokasi: ${config.location || '-'}`,
-    `IP: ${ipLabel}`
-  ];
+  const details = [`Lokasi: ${config.location || '-'}`];
+  if (!hidesLabDeviceIp(type)) {
+    const ipLabel = config.ipMode === 'DHCP' ? 'DHCP' : config.ipAddress || '-';
+    details.push(`IP: ${ipLabel}`);
+  }
   const info = device.querySelector('.lab-device-info');
   info.textContent = details.join('\n');
   info.title = details.join(' · ');
@@ -2456,7 +2464,7 @@ function renderLabPortMappings(count, mappings = [], deviceType = '', defaultSid
     const portNumber = index + 1;
     const mapping = mappings.find((item) => Number(item.port) === portNumber);
     const row = document.createElement('label');
-    const isConverter = deviceType === 'FO_CONVERTER';
+    const isConverter = isLabConverterType(deviceType);
     row.className = `lab-port-mapping-row${isConverter ? ' lab-port-mapping-converter' : ''}`;
     const label = document.createElement('span');
     label.textContent = isConverter ? `Port ${portNumber} · FO + LAN` : `Port ${portNumber}`;
@@ -2488,25 +2496,29 @@ function openLabDeviceDialog(type, device = null) {
   editingLabDevice = device;
   const title = document.getElementById('lab-device-dialog-title');
   const isSwitchOrConverter = ['SWITCH_HUB', 'FO_CONVERTER', 'CONVERTER_3_PORT'].includes(type);
-  const isConverter = type === 'FO_CONVERTER' || type === 'CONVERTER_3_PORT';
+  const isConverter = isLabConverterType(type);
   document.getElementById('lab-general-device-config').classList.toggle('hidden', isSwitchOrConverter);
   document.getElementById('lab-network-device-config').classList.toggle('hidden', !isSwitchOrConverter);
-  document.getElementById('lab-converter-port-hint').classList.toggle('hidden', type !== 'FO_CONVERTER');
+  document.getElementById('lab-converter-port-hint').classList.toggle('hidden', !isConverter);
+  document.getElementById('lab-ip-address-field').hidden = hidesLabDeviceIp(type);
+  document.getElementById('lab-location-field').classList.toggle('lab-field-full', hidesLabDeviceIp(type));
   document.getElementById('lab-device-type-label').textContent =
     isConverter ? 'Tipe converter' : 'Tipe switch';
   document.getElementById('lab-device-dialog-description').textContent = isSwitchOrConverter
     ? type === 'FO_CONVERTER'
       ? 'Atur jumlah port, konektor FO/LAN, dan sisi A/B untuk setiap port.'
       : type === 'CONVERTER_3_PORT'
-        ? 'Atur tipe converter 3 port dan tujuan koneksi setiap port.'
-      : 'Atur jenis switch, jumlah port, dan tujuan koneksi setiap port.'
+        ? 'Atur jumlah port, konektor FO/LAN, dan sisi A/B untuk setiap port.'
+        : 'Atur jenis switch, jumlah port, dan tujuan koneksi setiap port.'
     : 'Konfigurasi dan password Wi-Fi disimpan pada browser ini.';
   const portCountField = labDeviceForm.elements.namedItem('portCount');
   portCountField.required = isSwitchOrConverter;
   portCountField.disabled = !isSwitchOrConverter;
   const deviceSubtypeField = labDeviceForm.elements.namedItem('deviceSubtype');
-  deviceSubtypeField.required = isSwitchOrConverter;
-  deviceSubtypeField.disabled = !isSwitchOrConverter;
+  const showDeviceSubtype = isSwitchOrConverter && type !== 'CONVERTER_3_PORT';
+  document.getElementById('lab-device-subtype-field').hidden = !showDeviceSubtype;
+  deviceSubtypeField.required = showDeviceSubtype;
+  deviceSubtypeField.disabled = !showDeviceSubtype;
   document.getElementById('lab-delete-device').classList.toggle('hidden', !device);
   document.getElementById('lab-copy-device').classList.toggle('hidden', !device);
   title.textContent = device ? 'Edit konfigurasi perangkat' : `Tambah ${labDeviceTemplates[type].name}`;
@@ -2514,7 +2526,9 @@ function openLabDeviceDialog(type, device = null) {
   const config = device?.labConfig || {};
   Object.entries(config).forEach(([key, value]) => {
     const field = labDeviceForm.elements.namedItem(key);
-    if (field && !Array.isArray(value)) field.value = value;
+    if (field && !Array.isArray(value) && !(key === 'ipAddress' && hidesLabDeviceIp(type))) {
+      field.value = value;
+    }
   });
   if (isSwitchOrConverter) {
     const defaultPortCount = type === 'SWITCH_HUB' ? 8 : type === 'CONVERTER_3_PORT' ? 3 : 1;
@@ -2525,7 +2539,7 @@ function openLabDeviceDialog(type, device = null) {
       type,
       config.converterSide || 'A'
     );
-    labDeviceForm.elements.namedItem('deviceSubtype').focus();
+    (showDeviceSubtype ? deviceSubtypeField : portCountField).focus();
   } else {
     labDeviceForm.elements.namedItem('model').focus();
   }
@@ -2562,13 +2576,12 @@ labDeviceForm.addEventListener('submit', (event) => {
   const config = isSwitchOrConverter
     ? {
         deviceSubtype: String(formData.get('deviceSubtype') || '').trim(),
-        ipAddress: String(formData.get('ipAddress') || '').trim(),
         location: String(formData.get('location') || '').trim(),
         portCount: Number.parseInt(String(formData.get('portCount') || '0'), 10),
         portDirections: formData.getAll('portDirection').map((destination, index) => ({
           port: index + 1,
           destination: String(destination).trim(),
-          ...(pendingLabDeviceType === 'FO_CONVERTER'
+          ...(isLabConverterType(pendingLabDeviceType)
             ? { side: String(formData.getAll('portSide')[index] || 'A') }
             : {})
         }))
@@ -2796,7 +2809,7 @@ function getLabDevicePortPosition(device, portNumber, cableType = null) {
   const portCount = getLabDevicePortCount(device);
   const left = Number.parseFloat(device.style.left) || 0;
   const top = Number.parseFloat(device.style.top) || 0;
-  const converterOffset = device.dataset.deviceType === 'FO_CONVERTER'
+  const converterOffset = isLabConverterType(device.dataset.deviceType)
     ? (cableType === 'FO1' ? -6 : 6) * scale
     : 0;
   return {
@@ -2810,7 +2823,7 @@ function isLabPortInUse(device, portNumber, cableType) {
   return [...labCableLayer.querySelectorAll('line')].some((line) => (
     (line.dataset.start === deviceId && Number(line.dataset.startPort) === portNumber)
     || (line.dataset.end === deviceId && Number(line.dataset.endPort) === portNumber)
-  ) && (device.dataset.deviceType !== 'FO_CONVERTER' || line.dataset.cableType === cableType));
+  ) && (!isLabConverterType(device.dataset.deviceType) || line.dataset.cableType === cableType));
 }
 
 function getNextAvailableLabPort(device, cableType = null) {
@@ -2827,7 +2840,7 @@ function getLabConverterPortSide(device, portNumber) {
 }
 
 function setLabConverterPortSide(device, portNumber, side) {
-  if (device?.dataset.deviceType !== 'FO_CONVERTER' || !portNumber || !['A', 'B'].includes(side)) return;
+  if (!device || !isLabConverterType(device.dataset.deviceType) || !portNumber || !['A', 'B'].includes(side)) return;
   const config = device.labConfig || {};
   const portDirections = Array.isArray(config.portDirections) ? [...config.portDirections] : [];
   const mapping = portDirections.find((item) => Number(item.port) === portNumber);
@@ -2842,7 +2855,7 @@ function setLabConverterPortSide(device, portNumber, side) {
 
 function updateLabPortSideSelection() {
   const device = labCanvas.querySelector(`[data-device-id="${labPortSelect.dataset.deviceId}"]`);
-  if (!device || device.dataset.deviceType !== 'FO_CONVERTER') return;
+  if (!device || !isLabConverterType(device.dataset.deviceType)) return;
   labPortSelectSide.value = getLabConverterPortSide(device, Number(labPortSelect.value));
 }
 
@@ -2856,7 +2869,7 @@ function chooseLabDevicePort(device, cableType) {
     : [];
   labPortSelect.replaceChildren();
   const firstAvailablePort = getNextAvailableLabPort(device, cableType);
-  const isConverter = device.dataset.deviceType === 'FO_CONVERTER';
+  const isConverter = isLabConverterType(device.dataset.deviceType);
   const connectorType = isConverter
     ? cableType === 'FO1' ? 'FO' : 'LAN'
     : '';
@@ -2905,10 +2918,10 @@ function chooseLabDevicePort(device, cableType) {
 }
 
 function getLabPortLabel(device, portNumber, cableType, side) {
-  if (device.dataset.deviceType !== 'FO_CONVERTER') return `P${portNumber}`;
+  if (!isLabConverterType(device.dataset.deviceType)) return `P${portNumber}`;
   const connectorType = cableType === 'FO1' ? 'FO' : 'LAN';
   const resolvedSide = side || (
-    device.dataset.deviceType === 'FO_CONVERTER'
+    isLabConverterType(device.dataset.deviceType)
       ? getLabConverterPortSide(device, portNumber)
       : ''
   );
@@ -2917,11 +2930,11 @@ function getLabPortLabel(device, portNumber, cableType, side) {
 }
 
 function getLabPortDescription(device, portNumber, cableType, side) {
-  const connectorType = device.dataset.deviceType === 'FO_CONVERTER'
+  const connectorType = isLabConverterType(device.dataset.deviceType)
     ? cableType === 'FO1' ? ' FO' : ' LAN'
     : '';
   const resolvedSide = side || (
-    device.dataset.deviceType === 'FO_CONVERTER'
+    isLabConverterType(device.dataset.deviceType)
       ? getLabConverterPortSide(device, portNumber)
       : ''
   );
@@ -3061,10 +3074,10 @@ function positionLabCablePortLabel(label, device, endpoint, towardPoint) {
   const portCount = getLabDevicePortCount(device);
   const portNumber = Number(label.dataset.portNumber);
   const portStep = Math.min(12, 84 / Math.max(1, portCount - 1));
-  const verticalStagger = device.dataset.deviceType === 'FO_CONVERTER'
+  const verticalStagger = isLabConverterType(device.dataset.deviceType)
     ? (label.classList.contains('lab-cable-start-port') ? 12 : -12) / labZoom
     : (portNumber - (portCount + 1) / 2) * portStep / labZoom;
-  const normalOffset = device.dataset.deviceType === 'FO_CONVERTER'
+  const normalOffset = isLabConverterType(device.dataset.deviceType)
     ? (label.textContent.startsWith('FO') ? -18 : 18) / labZoom
     : (label.classList.contains('lab-cable-start-port') ? -4 : 4) / labZoom;
 
