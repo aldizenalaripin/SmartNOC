@@ -1,3 +1,195 @@
+let sharedLabStateReady = false;
+let lastSharedLabUpdatedAt = null;
+let lastSharedLabRevision = null;
+let sharedLabSaveQueue = Promise.resolve();
+let sharedLabSavePending = 0;
+let lastSharedLabRefresh = 0;
+
+function getLocalLabSnapshot() {
+  captureActiveLabDashboard();
+  return {
+    dashboards: JSON.parse(JSON.stringify(labDashboards)),
+    activeDashboardId: activeLabDashboardId
+  };
+}
+
+function applySharedLabState(data) {
+  validateLabBackup({
+    format: 'smartnoc-network-lab',
+    version: 1,
+    dashboards: data.dashboards,
+    activeDashboardId: data.active_dashboard_id
+  });
+  labDashboards = JSON.parse(JSON.stringify(data.dashboards));
+  activeLabDashboardId = data.active_dashboard_id;
+  loadLabDashboard(getActiveLabDashboard());
+  try {
+    localStorage.setItem(LAB_DASHBOARDS_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      dashboards: labDashboards
+    }));
+    localStorage.setItem(LAB_ACTIVE_DASHBOARD_KEY, activeLabDashboardId);
+  } catch (error) {
+    console.error('Gagal membuat cache lokal Network Lab.', error);
+  }
+  hasUnsavedLabChanges = false;
+}
+
+async function loadSharedLabState() {
+  const { data, error } = await supabaseClient
+    .from('network_lab_state')
+    .select('dashboards, active_dashboard_id, updated_at, revision')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    throw new Error('Data Network Lab bersama belum disiapkan. Jalankan SQL setup Network Lab di Supabase.');
+  }
+  if (!Array.isArray(data.dashboards) || !Number.isSafeInteger(data.revision) || data.revision < 0) {
+    throw new Error('Format data Network Lab di cloud tidak valid.');
+  }
+
+  if (data.dashboards.length === 0) {
+    const shouldImportLocal = confirm(
+      'Data Network Lab bersama masih kosong. Unggah semua dashboard dari browser ini ke cloud?'
+    );
+    if (!shouldImportLocal) {
+      sharedLabStateReady = false;
+      updateLabSaveControls('Cloud kosong; data lokal tidak diubah. Login kembali dari browser sumber untuk mengunggah.', true);
+      return;
+    }
+
+    const localState = getLocalLabSnapshot();
+    const { data: savedData, error: saveError } = await supabaseClient
+      .from('network_lab_state')
+      .update({
+        dashboards: localState.dashboards,
+        active_dashboard_id: localState.activeDashboardId,
+        updated_at: new Date().toISOString(),
+        revision: data.revision + 1
+      })
+      .eq('id', 1)
+      .eq('revision', data.revision)
+      .select('dashboards, active_dashboard_id, updated_at, revision')
+      .maybeSingle();
+    if (saveError) throw saveError;
+    if (savedData) {
+      Object.assign(data, savedData);
+    } else {
+      const { data: latest, error: refreshError } = await supabaseClient
+        .from('network_lab_state')
+        .select('dashboards, active_dashboard_id, updated_at, revision')
+        .eq('id', 1)
+        .maybeSingle();
+      if (refreshError) throw refreshError;
+      if (!latest || !Array.isArray(latest.dashboards) || !latest.dashboards.length
+        || !Number.isSafeInteger(latest.revision) || latest.revision < 0) {
+        throw new Error('Data Network Lab cloud berubah saat inisialisasi; coba muat ulang.');
+      }
+      Object.assign(data, latest);
+    }
+  }
+
+  applySharedLabState(data);
+  lastSharedLabUpdatedAt = data.updated_at;
+  lastSharedLabRevision = data.revision;
+  sharedLabStateReady = true;
+  updateLabSaveControls('Network Lab tersinkron ke cloud');
+}
+
+async function tryLoadSharedLabState() {
+  sharedLabStateReady = false;
+  try {
+    await loadSharedLabState();
+  } catch (error) {
+    console.error('Gagal memuat data Network Lab bersama.', error);
+    updateLabSaveControls(`Cloud Network Lab belum siap: ${error.message}`, true);
+  }
+}
+
+async function refreshSharedLabState() {
+  if (!sharedLabStateReady || sharedLabSavePending || hasUnsavedLabChanges
+    || Date.now() - lastSharedLabRefresh < 5000) return;
+  lastSharedLabRefresh = Date.now();
+  const { data, error } = await supabaseClient
+    .from('network_lab_state')
+    .select('dashboards, active_dashboard_id, updated_at, revision')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return;
+  if (!Number.isSafeInteger(data.revision) || data.revision < 0) {
+    throw new Error('Versi data Network Lab dari cloud tidak valid.');
+  }
+  if (data.revision === lastSharedLabRevision) return;
+  applySharedLabState(data);
+  lastSharedLabUpdatedAt = data.updated_at;
+  lastSharedLabRevision = data.revision;
+  updateLabSaveControls('Data Network Lab diperbarui dari cloud');
+}
+
+function queueSharedLabStateSave() {
+  if (!sharedLabStateReady) {
+    const message = canEditMap()
+      ? 'Hanya tersimpan di browser ini; data Network Lab cloud belum siap. Periksa setup Supabase atau muat ulang setelah setup.'
+      : 'Hanya tersimpan di browser ini; login untuk menyinkronkan Network Lab ke cloud.';
+    updateLabSaveControls(message, true);
+    return;
+  }
+  if (!canEditMap()) {
+    updateLabSaveControls('Hanya tersimpan di browser ini; login untuk menyinkronkan Network Lab ke cloud.', true);
+    return;
+  }
+  sharedLabSavePending++;
+  sharedLabSaveQueue = sharedLabSaveQueue
+    .then(async () => {
+      if (!sharedLabStateReady) return;
+      const snapshot = getLocalLabSnapshot();
+      updateLabSaveControls('Menyimpan Network Lab ke cloud...');
+      const { data, error } = await supabaseClient
+        .from('network_lab_state')
+        .update({
+          dashboards: snapshot.dashboards,
+          active_dashboard_id: snapshot.activeDashboardId,
+          updated_at: new Date().toISOString(),
+          revision: lastSharedLabRevision + 1
+        })
+        .eq('id', 1)
+        .eq('revision', lastSharedLabRevision)
+        .select('updated_at, revision')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        const { data: latest, error: refreshError } = await supabaseClient
+          .from('network_lab_state')
+          .select('dashboards, active_dashboard_id, updated_at, revision')
+          .eq('id', 1)
+          .maybeSingle();
+        if (refreshError) throw refreshError;
+        if (!latest || !Array.isArray(latest.dashboards)
+          || !Number.isSafeInteger(latest.revision) || latest.revision < 0) {
+          throw new Error('Data terbaru Network Lab tidak dapat dimuat setelah konflik.');
+        }
+        applySharedLabState(latest);
+        lastSharedLabUpdatedAt = latest.updated_at;
+        lastSharedLabRevision = latest.revision;
+        updateLabSaveControls('Konflik perubahan: data cloud terbaru dimuat. Terapkan ulang perubahan Anda.', true);
+        return;
+      }
+      lastSharedLabUpdatedAt = data.updated_at;
+      lastSharedLabRevision = data.revision;
+      updateLabSaveControls('Network Lab tersimpan di cloud');
+    })
+    .catch((error) => {
+      console.error('Gagal menyimpan Network Lab ke Supabase.', error);
+      hasUnsavedLabChanges = true;
+      updateLabSaveControls(`Gagal sinkron ke cloud: ${error.message}`, true);
+    })
+    .finally(() => {
+      sharedLabSavePending = Math.max(0, sharedLabSavePending - 1);
+    });
+}
+
 async function loadSharedState() {
   const { data, error } = await supabaseClient
     .from('network_state')
@@ -193,6 +385,7 @@ async function initializeSupabase() {
       setMapAccessRole('editor');
       setAuthMessage('Login berhasil, sedang memuat data peta...', 'success');
       await loadSharedState();
+      await tryLoadSharedLabState();
       setAuthMessage('', 'success');
     } catch (error) {
       console.error('Gagal masuk atau memuat data bersama.', error);
@@ -208,6 +401,7 @@ async function initializeSupabase() {
       const { error } = await supabaseClient.auth.signOut();
       if (error) throw error;
       sharedStateReady = false;
+      sharedLabStateReady = false;
       setMapAccessRole('viewer');
       document.getElementById('btn-logout').hidden = true;
       document.getElementById('auth-gate').classList.remove('hidden');
@@ -225,6 +419,7 @@ async function initializeSupabase() {
     if (data.session) {
       setMapAccessRole('editor');
       await loadSharedState();
+      await tryLoadSharedLabState();
     } else {
       setAuthMessage('Masuk dengan akun yang sudah diundang.', 'success');
     }
@@ -244,4 +439,15 @@ window.addEventListener('focus', () => {
     console.error('Gagal memeriksa pembaruan Supabase.', error);
     setSyncStatus(`Gagal memuat pembaruan: ${error.message}`, true);
   });
+  refreshSharedLabState().catch((error) => {
+    console.error('Gagal memeriksa pembaruan Network Lab.', error);
+    updateLabSaveControls(`Gagal memuat pembaruan cloud: ${error.message}`, true);
+  });
 });
+
+window.setInterval(() => {
+  refreshSharedLabState().catch((error) => {
+    console.error('Gagal memeriksa pembaruan Network Lab.', error);
+    updateLabSaveControls(`Gagal memuat pembaruan cloud: ${error.message}`, true);
+  });
+}, 10000);
