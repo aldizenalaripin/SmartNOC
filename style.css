@@ -1150,7 +1150,9 @@ label.nav-btn:focus-within {
   left: 16px;
   z-index: 20;
   display: grid;
-  width: 170px;
+  width: 205px;
+  max-height: min(70vh, 480px);
+  overflow-y: auto;
   padding: 6px;
   border: 1px solid #385578;
   border-radius: 10px;
