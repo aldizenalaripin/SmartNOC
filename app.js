@@ -1761,6 +1761,11 @@ let labPanStartX = 0;
 let labPanStartY = 0;
 let labPanStartScrollLeft = 0;
 let labPanStartScrollTop = 0;
+let labSpacePressed = false;
+let labSelectionPointerId = null;
+let labSelectionStart = null;
+let labSelectionBox = null;
+let labSelectionBaseIds = new Set();
 let labCableRedrawScheduled = false;
 const labUndoStacks = new Map();
 const labUndoSnapshots = new Map();
@@ -1792,7 +1797,8 @@ labZoomOutButton.addEventListener('click', () => setLabZoom(labZoom - LAB_ZOOM_S
 labZoomInButton.addEventListener('click', () => setLabZoom(labZoom + LAB_ZOOM_STEP));
 
 function startLabCanvasPan(event) {
-  if (event.button !== 0 || event.pointerType !== 'mouse'
+  if ((event.button !== 1 && !(event.button === 0 && labSpacePressed))
+    || event.pointerType !== 'mouse'
     || labCableStatusMode || document.body.classList.contains('lab-cable-mode')) return;
   const target = event.target instanceof Element ? event.target : null;
   if (target?.closest('.lab-device, .lab-cable-layer, button, input, select')) return;
@@ -1805,6 +1811,77 @@ function startLabCanvasPan(event) {
   labViewport.classList.add('lab-panning');
   labViewport.setPointerCapture(event.pointerId);
   event.preventDefault();
+}
+
+function getLabBoardPoint(clientX, clientY) {
+  const bounds = labCanvas.getBoundingClientRect();
+  return {
+    x: (clientX - bounds.left) / labZoom,
+    y: (clientY - bounds.top) / labZoom
+  };
+}
+
+function startLabCanvasSelection(event) {
+  if (event.button !== 0 || event.pointerType !== 'mouse' || labSpacePressed
+    || labCableStatusMode || document.body.classList.contains('lab-cable-mode')) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('.lab-device, .lab-cable-layer, button, input, select')) return;
+
+  labSelectionPointerId = event.pointerId;
+  labSelectionStart = getLabBoardPoint(event.clientX, event.clientY);
+  labSelectionBaseIds = new Set(
+    event.shiftKey
+      ? [...labCanvas.querySelectorAll('.lab-device.selected')].map((device) => device.dataset.deviceId)
+      : []
+  );
+  if (!event.shiftKey) {
+    labCanvas.querySelectorAll('.lab-device.selected').forEach((device) => {
+      device.classList.remove('selected');
+    });
+  }
+  labSelectionBox = document.createElement('div');
+  labSelectionBox.className = 'lab-selection-box';
+  labCanvas.appendChild(labSelectionBox);
+  labViewport.focus({ preventScroll: true });
+  labViewport.setPointerCapture(event.pointerId);
+  event.preventDefault();
+}
+
+function moveLabCanvasSelection(event) {
+  if (event.pointerId !== labSelectionPointerId || !labSelectionStart || !labSelectionBox) return;
+  const current = getLabBoardPoint(event.clientX, event.clientY);
+  const left = Math.min(labSelectionStart.x, current.x);
+  const top = Math.min(labSelectionStart.y, current.y);
+  const right = Math.max(labSelectionStart.x, current.x);
+  const bottom = Math.max(labSelectionStart.y, current.y);
+  labSelectionBox.style.left = `${left}px`;
+  labSelectionBox.style.top = `${top}px`;
+  labSelectionBox.style.width = `${right - left}px`;
+  labSelectionBox.style.height = `${bottom - top}px`;
+
+  labCanvas.querySelectorAll('.lab-device').forEach((device) => {
+    const deviceLeft = Number.parseFloat(device.style.left) || 0;
+    const deviceTop = Number.parseFloat(device.style.top) || 0;
+    const bounds = device.getBoundingClientRect();
+    const deviceRight = deviceLeft + bounds.width / labZoom;
+    const deviceBottom = deviceTop + bounds.height / labZoom;
+    const intersects = left <= deviceRight && right >= deviceLeft
+      && top <= deviceBottom && bottom >= deviceTop;
+    device.classList.toggle(
+      'selected',
+      intersects || labSelectionBaseIds.has(device.dataset.deviceId)
+    );
+  });
+  event.preventDefault();
+}
+
+function stopLabCanvasSelection(event) {
+  if (event.pointerId !== labSelectionPointerId) return;
+  labSelectionPointerId = null;
+  labSelectionStart = null;
+  labSelectionBaseIds.clear();
+  labSelectionBox?.remove();
+  labSelectionBox = null;
 }
 
 function moveLabCanvasPan(event) {
@@ -1820,11 +1897,36 @@ function stopLabCanvasPan(event) {
   labViewport.classList.remove('lab-panning');
 }
 
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || document.getElementById('network-lab').classList.contains('hidden')) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+  labSpacePressed = true;
+  labViewport.classList.add('lab-space-pan');
+  event.preventDefault();
+});
+
+window.addEventListener('keyup', (event) => {
+  if (event.code !== 'Space') return;
+  labSpacePressed = false;
+  labViewport.classList.remove('lab-space-pan');
+});
+
+window.addEventListener('blur', () => {
+  labSpacePressed = false;
+  labViewport.classList.remove('lab-space-pan');
+});
+
 labViewport.addEventListener('pointerdown', startLabCanvasPan);
+labViewport.addEventListener('pointerdown', startLabCanvasSelection);
 labViewport.addEventListener('pointermove', moveLabCanvasPan);
+labViewport.addEventListener('pointermove', moveLabCanvasSelection);
 labViewport.addEventListener('pointerup', stopLabCanvasPan);
+labViewport.addEventListener('pointerup', stopLabCanvasSelection);
 labViewport.addEventListener('pointercancel', stopLabCanvasPan);
+labViewport.addEventListener('pointercancel', stopLabCanvasSelection);
 labViewport.addEventListener('lostpointercapture', stopLabCanvasPan);
+labViewport.addEventListener('lostpointercapture', stopLabCanvasSelection);
 
 labSaveModeSelect.addEventListener('change', () => {
   labAutoSaveEnabled = labSaveModeSelect.value === 'auto';
@@ -2627,37 +2729,59 @@ labDeviceForm.elements.namedItem('portCount').addEventListener('input', (event) 
 function startLabDeviceDrag(event) {
   if (event.target.closest('button')) return;
   const device = event.currentTarget;
+  const movingDevices = device.classList.contains('selected')
+    ? [...labCanvas.querySelectorAll('.lab-device.selected')]
+    : [device];
+  const initialPositions = movingDevices.map((item) => {
+    const bounds = item.getBoundingClientRect();
+    const left = Number.parseFloat(item.style.left) || 0;
+    const top = Number.parseFloat(item.style.top) || 0;
+    return {
+      device: item,
+      left,
+      top,
+      right: left + bounds.width / labZoom,
+      bottom: top + bounds.height / labZoom
+    };
+  });
+  const minLeft = Math.min(...initialPositions.map((item) => item.left));
+  const minTop = Math.min(...initialPositions.map((item) => item.top));
+  const maxRight = Math.max(...initialPositions.map((item) => item.right));
+  const maxBottom = Math.max(...initialPositions.map((item) => item.bottom));
   const startX = event.clientX;
   const startY = event.clientY;
-  const startLeft = Number.parseFloat(device.style.left) || 0;
-  const startTop = Number.parseFloat(device.style.top) || 0;
   device.setPointerCapture(event.pointerId);
 
   const move = (moveEvent) => {
-    device.dataset.dragged = 'true';
-    const scale = Number(device.dataset.iconScale) || 1;
     const boardWidth = Number.parseFloat(labCanvas.style.width) || DEFAULT_LAB_CANVAS_WIDTH;
     const boardHeight = Number.parseFloat(labCanvas.style.height) || DEFAULT_LAB_CANVAS_HEIGHT;
-    const deviceWidth = Math.max(116, 96 * scale + 16);
-    const deviceHeight = device.getBoundingClientRect().height / labZoom;
-    const left = Math.max(0, Math.min(boardWidth - deviceWidth, startLeft + (moveEvent.clientX - startX) / labZoom));
-    const top = Math.max(0, Math.min(boardHeight - deviceHeight, startTop + (moveEvent.clientY - startY) / labZoom));
-    device.style.left = `${left}px`;
-    device.style.top = `${top}px`;
+    const deltaX = (moveEvent.clientX - startX) / labZoom;
+    const deltaY = (moveEvent.clientY - startY) / labZoom;
+    const boundedDeltaX = Math.max(-minLeft, Math.min(boardWidth - maxRight, deltaX));
+    const boundedDeltaY = Math.max(-minTop, Math.min(boardHeight - maxBottom, deltaY));
+    initialPositions.forEach((item) => {
+      item.device.dataset.dragged = 'true';
+      item.device.style.left = `${item.left + boundedDeltaX}px`;
+      item.device.style.top = `${item.top + boundedDeltaY}px`;
+    });
     scheduleLabCableRedraw();
   };
 
   const stop = () => {
     device.removeEventListener('pointermove', move);
     device.removeEventListener('pointerup', stop);
+    device.removeEventListener('pointercancel', stop);
     if (device.dataset.dragged) {
       markLabChanged();
-      setTimeout(() => delete device.dataset.dragged, 0);
+      initialPositions.forEach((item) => {
+        setTimeout(() => delete item.device.dataset.dragged, 0);
+      });
     }
   };
 
   device.addEventListener('pointermove', move);
   device.addEventListener('pointerup', stop);
+  device.addEventListener('pointercancel', stop);
 }
 
 function setLabDeviceScale(device, requestedScale) {
