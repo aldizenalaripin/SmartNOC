@@ -2895,6 +2895,18 @@ function chooseLabDevicePort(device, cableType) {
 }
 
 function getLabPortLabel(device, portNumber, cableType, side) {
+  if (device.dataset.deviceType !== 'FO_CONVERTER') return `P${portNumber}`;
+  const connectorType = cableType === 'FO1' ? 'FO' : 'LAN';
+  const resolvedSide = side || (
+    device.dataset.deviceType === 'FO_CONVERTER'
+      ? getLabConverterPortSide(device, portNumber)
+      : ''
+  );
+  const port = getLabDevicePortCount(device) > 1 ? ` P${portNumber}` : '';
+  return `${connectorType}${port}${resolvedSide ? `-${resolvedSide}` : ''}`;
+}
+
+function getLabPortDescription(device, portNumber, cableType, side) {
   const connectorType = device.dataset.deviceType === 'FO_CONVERTER'
     ? cableType === 'FO1' ? ' FO' : ' LAN'
     : '';
@@ -2903,8 +2915,7 @@ function getLabPortLabel(device, portNumber, cableType, side) {
       ? getLabConverterPortSide(device, portNumber)
       : ''
   );
-  const sideLabel = resolvedSide ? ` (${resolvedSide})` : '';
-  return `Port ${portNumber}${connectorType}${sideLabel}`;
+  return `Port ${portNumber}${connectorType}${resolvedSide ? ` (${resolvedSide})` : ''}`;
 }
 
 function updateLabCableAppearance(line) {
@@ -2919,10 +2930,10 @@ function updateLabCableAppearance(line) {
   const end = labCanvas.querySelector(`[data-device-id="${line.dataset.end}"]`);
   const ports = [
     line.dataset.startPort && start
-      ? `hulu ${getLabPortLabel(start, Number(line.dataset.startPort), cableType, line.dataset.startPortSide)}`
+      ? `hulu ${getLabPortDescription(start, Number(line.dataset.startPort), cableType, line.dataset.startPortSide)}`
       : '',
     line.dataset.endPort && end
-      ? `hilir ${getLabPortLabel(end, Number(line.dataset.endPort), cableType, line.dataset.endPortSide)}`
+      ? `hilir ${getLabPortDescription(end, Number(line.dataset.endPort), cableType, line.dataset.endPortSide)}`
       : ''
   ].filter(Boolean);
   line.setAttribute(
@@ -2978,6 +2989,7 @@ function drawLabCable(
   if (startPort) {
     const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     label.classList.add('lab-cable-port-label', 'lab-cable-start-port');
+    label.dataset.portNumber = String(startPort);
     label.setAttribute('text-anchor', 'middle');
     label.setAttribute('dominant-baseline', 'central');
     label.setAttribute('pointer-events', 'none');
@@ -2987,6 +2999,7 @@ function drawLabCable(
   if (endPort) {
     const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     label.classList.add('lab-cable-port-label', 'lab-cable-end-port');
+    label.dataset.portNumber = String(endPort);
     label.setAttribute('text-anchor', 'middle');
     label.setAttribute('dominant-baseline', 'central');
     label.setAttribute('pointer-events', 'none');
@@ -3022,23 +3035,33 @@ function positionLabCablePortLabel(label, device, endpoint, towardPoint) {
   const length = Math.hypot(deltaX, deltaY) || 1;
   const directionX = deltaX / length;
   const directionY = deltaY / length;
-  let distance = 14 / labZoom;
+  const center = getLabDeviceCenter(device);
+  const bounds = device.getBoundingClientRect();
+  const halfWidth = bounds.width / labZoom / 2;
+  const halfHeight = bounds.height / labZoom / 2;
+  const edgeDistances = [];
 
-  if (device.dataset.deviceType === 'FO_CONVERTER') {
-    distance = 112 / labZoom;
-  } else if (!isLabPortManagedDevice(device)) {
-    const bounds = device.getBoundingClientRect();
-    const halfWidth = bounds.width / labZoom / 2;
-    const halfHeight = bounds.height / labZoom / 2;
-    const horizontalEdge = Math.abs(directionX) > 0 ? halfWidth / Math.abs(directionX) : Infinity;
-    const verticalEdge = Math.abs(directionY) > 0 ? halfHeight / Math.abs(directionY) : Infinity;
-    distance += Math.min(horizontalEdge, verticalEdge) + 10 / labZoom;
-  }
+  if (directionX > 0) edgeDistances.push((center.x + halfWidth - endpoint.x) / directionX);
+  if (directionX < 0) edgeDistances.push((center.x - halfWidth - endpoint.x) / directionX);
+  if (directionY > 0) edgeDistances.push((center.y + halfHeight - endpoint.y) / directionY);
+  if (directionY < 0) edgeDistances.push((center.y - halfHeight - endpoint.y) / directionY);
 
-  label.setAttribute('x', String(endpoint.x + directionX * distance));
-  label.setAttribute('y', String(endpoint.y + directionY * distance));
-  label.setAttribute('font-size', String(10 / labZoom));
-  label.setAttribute('stroke-width', String(3 / labZoom));
+  const distanceToDeviceEdge = Math.min(...edgeDistances.filter((distance) => distance >= 0));
+  const distance = (Number.isFinite(distanceToDeviceEdge) ? distanceToDeviceEdge : 0) + 8 / labZoom;
+  const portCount = getLabDevicePortCount(device);
+  const portNumber = Number(label.dataset.portNumber);
+  const portStep = Math.min(12, 84 / Math.max(1, portCount - 1));
+  const verticalStagger = device.dataset.deviceType === 'FO_CONVERTER'
+    ? (label.classList.contains('lab-cable-start-port') ? 12 : -12) / labZoom
+    : (portNumber - (portCount + 1) / 2) * portStep / labZoom;
+  const normalOffset = device.dataset.deviceType === 'FO_CONVERTER'
+    ? (label.textContent.startsWith('FO') ? -18 : 18) / labZoom
+    : (label.classList.contains('lab-cable-start-port') ? -4 : 4) / labZoom;
+
+  label.setAttribute('x', String(endpoint.x + directionX * distance - directionY * normalOffset));
+  label.setAttribute('y', String(endpoint.y + directionY * distance + directionX * normalOffset + verticalStagger));
+  label.setAttribute('font-size', String(9 / labZoom));
+  label.setAttribute('stroke-width', String(2.5 / labZoom));
 }
 
 function redrawLabCables() {
@@ -3053,9 +3076,9 @@ function redrawLabCables() {
     line.setAttribute('x2', b.x);
     line.setAttribute('y2', b.y);
     const startLabel = line.parentElement.querySelector('.lab-cable-start-port');
-    if (startLabel) positionLabCablePortLabel(startLabel, end, b, a);
+    if (startLabel) positionLabCablePortLabel(startLabel, start, a, b);
     const endLabel = line.parentElement.querySelector('.lab-cable-end-port');
-    if (endLabel) positionLabCablePortLabel(endLabel, start, a, b);
+    if (endLabel) positionLabCablePortLabel(endLabel, end, b, a);
   });
   updateLabDeviceConnectionStates();
 }
