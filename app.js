@@ -1869,8 +1869,11 @@ const labDeviceTemplates = {
   Server: { icon: '🖥️', name: 'Server' },
   TP_LINK: { image: 'assets/router-tplink.png', name: 'TP-LINK' },
   HUAWEI: { image: 'assets/router-huawei.png', name: 'Huawei' },
+  HUAWEI_INTERPRICE: { image: 'assets/huawei-interprice.png', name: 'Huawei Interprice' },
+  RUIJIE: { image: 'assets/ruijie.png', name: 'Ruijie' },
   ROUTERBOARD: { image: 'assets/routerboard.png', name: 'RouterBoard' },
   SWITCH_HUB: { image: 'assets/switch-hub.png', name: 'Switch' },
+  CONVERTER_3_PORT: { image: 'assets/converter-3-port.png', name: 'Converter 3 Port' },
   FO_CONVERTER: { image: 'assets/converter-fo.png', name: 'Converter' }
 };
 
@@ -2320,7 +2323,7 @@ window.addEventListener('keydown', (event) => {
 
 function getLabDeviceDisplayName(type, config, fallbackName) {
   const template = labDeviceTemplates[type];
-  const hasDeviceSubtype = type === 'SWITCH_HUB' || type === 'FO_CONVERTER';
+  const hasDeviceSubtype = ['SWITCH_HUB', 'FO_CONVERTER', 'CONVERTER_3_PORT'].includes(type);
   const model = hasDeviceSubtype ? config.deviceSubtype : config.model;
   if (model) return `${template.name} ${model}`;
   if (hasDeviceSubtype) return template.name;
@@ -2375,7 +2378,9 @@ function createLabDevice(type, left = null, top = null, customName = null, confi
     password: '',
     deviceSubtype: '',
     converterSide: 'A',
-    portCount: type === 'SWITCH_HUB' ? 8 : type === 'FO_CONVERTER' ? 1 : 0,
+    portCount: type === 'SWITCH_HUB' ? 8
+      : type === 'FO_CONVERTER' ? 1
+        : type === 'CONVERTER_3_PORT' ? 3 : 0,
     portDirections: [],
     ...config
   };
@@ -2482,15 +2487,18 @@ function openLabDeviceDialog(type, device = null) {
   pendingLabDeviceType = type;
   editingLabDevice = device;
   const title = document.getElementById('lab-device-dialog-title');
-  const isSwitchOrConverter = type === 'SWITCH_HUB' || type === 'FO_CONVERTER';
+  const isSwitchOrConverter = ['SWITCH_HUB', 'FO_CONVERTER', 'CONVERTER_3_PORT'].includes(type);
+  const isConverter = type === 'FO_CONVERTER' || type === 'CONVERTER_3_PORT';
   document.getElementById('lab-general-device-config').classList.toggle('hidden', isSwitchOrConverter);
   document.getElementById('lab-network-device-config').classList.toggle('hidden', !isSwitchOrConverter);
   document.getElementById('lab-converter-port-hint').classList.toggle('hidden', type !== 'FO_CONVERTER');
   document.getElementById('lab-device-type-label').textContent =
-    type === 'FO_CONVERTER' ? 'Tipe converter' : 'Tipe switch';
+    isConverter ? 'Tipe converter' : 'Tipe switch';
   document.getElementById('lab-device-dialog-description').textContent = isSwitchOrConverter
     ? type === 'FO_CONVERTER'
       ? 'Atur jumlah port, konektor FO/LAN, dan sisi A/B untuk setiap port.'
+      : type === 'CONVERTER_3_PORT'
+        ? 'Atur tipe converter 3 port dan tujuan koneksi setiap port.'
       : 'Atur jenis switch, jumlah port, dan tujuan koneksi setiap port.'
     : 'Konfigurasi dan password Wi-Fi disimpan pada browser ini.';
   const portCountField = labDeviceForm.elements.namedItem('portCount');
@@ -2509,7 +2517,7 @@ function openLabDeviceDialog(type, device = null) {
     if (field && !Array.isArray(value)) field.value = value;
   });
   if (isSwitchOrConverter) {
-    const defaultPortCount = type === 'SWITCH_HUB' ? 8 : 1;
+    const defaultPortCount = type === 'SWITCH_HUB' ? 8 : type === 'CONVERTER_3_PORT' ? 3 : 1;
     portCountField.value = String(config.portCount || defaultPortCount);
     renderLabPortMappings(
       portCountField.value,
@@ -2550,7 +2558,7 @@ labDeviceForm.addEventListener('submit', (event) => {
   if (!pendingLabDeviceType) return;
 
   const formData = new FormData(labDeviceForm);
-  const isSwitchOrConverter = pendingLabDeviceType === 'SWITCH_HUB' || pendingLabDeviceType === 'FO_CONVERTER';
+  const isSwitchOrConverter = ['SWITCH_HUB', 'FO_CONVERTER', 'CONVERTER_3_PORT'].includes(pendingLabDeviceType);
   const config = isSwitchOrConverter
     ? {
         deviceSubtype: String(formData.get('deviceSubtype') || '').trim(),
@@ -2769,13 +2777,15 @@ function getLabDeviceCenter(device) {
 }
 
 function isLabPortManagedDevice(device) {
-  return ['SW', 'SWITCH_HUB', 'FO_CONVERTER'].includes(device.dataset.deviceType);
+  return ['SW', 'SWITCH_HUB', 'FO_CONVERTER', 'CONVERTER_3_PORT']
+    .includes(device.dataset.deviceType);
 }
 
 function getLabDevicePortCount(device) {
   const defaultCount = ['SW', 'SWITCH_HUB'].includes(device.dataset.deviceType)
     ? 8
-    : device.dataset.deviceType === 'FO_CONVERTER' ? 1 : 2;
+    : device.dataset.deviceType === 'FO_CONVERTER' ? 1
+      : device.dataset.deviceType === 'CONVERTER_3_PORT' ? 3 : 2;
   return Math.max(1, Math.min(64, Number.parseInt(device.labConfig?.portCount, 10) || defaultCount));
 }
 
