@@ -1674,16 +1674,19 @@ const networkLabSection = document.getElementById('network-lab');
 
 function syncFixedAppSections() {
   const top = `${smartNavbar.getBoundingClientRect().height}px`;
-  appSidebar.style.top = top;
+  const isMobileNavigation = window.matchMedia('(max-width: 560px)').matches;
+  appSidebar.style.top = isMobileNavigation
+    ? `${window.innerHeight - appSidebar.offsetHeight}px`
+    : top;
+  appSidebar.style.bottom = isMobileNavigation ? 'auto' : '';
   networkLabSection.style.top = top;
 }
 
 syncFixedAppSections();
 if (typeof ResizeObserver === 'function') {
   new ResizeObserver(syncFixedAppSections).observe(smartNavbar);
-} else {
-  window.addEventListener('resize', syncFixedAppSections);
 }
+window.addEventListener('resize', syncFixedAppSections);
 
 function switchAppSection(section) {
   const isLab = section === 'lab';
@@ -1737,6 +1740,9 @@ const labSaveModeSelect = document.getElementById('lab-save-mode');
 const labDashboardSelect = document.getElementById('lab-dashboard-select');
 const labCanvasWidthInput = document.getElementById('lab-canvas-width');
 const labCanvasHeightInput = document.getElementById('lab-canvas-height');
+const labZoomLabel = document.getElementById('lab-zoom-label');
+const labZoomOutButton = document.getElementById('lab-zoom-out');
+const labZoomInButton = document.getElementById('lab-zoom-in');
 labSaveModeSelect.value = labAutoSaveEnabled ? 'auto' : 'manual';
 let labCableStartId = null;
 let labCableStartPort = null;
@@ -1755,6 +1761,7 @@ let labPanStartX = 0;
 let labPanStartY = 0;
 let labPanStartScrollLeft = 0;
 let labPanStartScrollTop = 0;
+let labCableRedrawScheduled = false;
 const labUndoStacks = new Map();
 const labUndoSnapshots = new Map();
 
@@ -1762,6 +1769,9 @@ function applyLabZoom(requestedZoom) {
   labZoom = Math.max(MIN_LAB_ZOOM, Math.min(MAX_LAB_ZOOM, requestedZoom));
   labZoom = Math.round(labZoom * 100) / 100;
   labCanvas.style.zoom = String(labZoom);
+  labZoomLabel.textContent = `${Math.round(labZoom * 100)}%`;
+  labZoomOutButton.disabled = labZoom <= MIN_LAB_ZOOM;
+  labZoomInButton.disabled = labZoom >= MAX_LAB_ZOOM;
 }
 
 function setLabZoom(requestedZoom) {
@@ -1769,7 +1779,7 @@ function setLabZoom(requestedZoom) {
   if (nextZoom === labZoom) return;
   applyLabZoom(nextZoom);
   markLabChanged();
-  requestAnimationFrame(redrawLabCables);
+  scheduleLabCableRedraw();
 }
 
 labViewport.addEventListener('wheel', (event) => {
@@ -1777,6 +1787,9 @@ labViewport.addEventListener('wheel', (event) => {
   event.preventDefault();
   setLabZoom(labZoom + (event.deltaY < 0 ? LAB_ZOOM_STEP : -LAB_ZOOM_STEP));
 }, { passive: false });
+
+labZoomOutButton.addEventListener('click', () => setLabZoom(labZoom - LAB_ZOOM_STEP));
+labZoomInButton.addEventListener('click', () => setLabZoom(labZoom + LAB_ZOOM_STEP));
 
 function startLabCanvasPan(event) {
   if (event.button !== 0 || event.pointerType !== 'mouse'
@@ -1959,7 +1972,9 @@ function saveLabState() {
   } catch (error) {
     console.error('Gagal menyimpan konfigurasi Network Lab.', error);
     updateLabSaveControls('Gagal menyimpan progres', true);
+    return;
   }
+  if (typeof queueSharedLabStateSave === 'function') queueSharedLabStateSave();
 }
 
 function renderLabDashboardOptions() {
@@ -2608,7 +2623,7 @@ function startLabDeviceDrag(event) {
     const top = Math.max(0, Math.min(boardHeight - deviceHeight, startTop + (moveEvent.clientY - startY) / labZoom));
     device.style.left = `${left}px`;
     device.style.top = `${top}px`;
-    redrawLabCables();
+    scheduleLabCableRedraw();
   };
 
   const stop = () => {
@@ -2636,7 +2651,7 @@ function setLabDeviceScale(device, requestedScale) {
     Math.max(width, left + 116 * scale + 40),
     Math.max(height, top + 88 * scale + 60)
   );
-  redrawLabCables();
+  scheduleLabCableRedraw();
 }
 
 function setLabDeviceCssScale(device, scale) {
@@ -3043,6 +3058,15 @@ function redrawLabCables() {
     if (endLabel) positionLabCablePortLabel(endLabel, start, a, b);
   });
   updateLabDeviceConnectionStates();
+}
+
+function scheduleLabCableRedraw() {
+  if (labCableRedrawScheduled) return;
+  labCableRedrawScheduled = true;
+  requestAnimationFrame(() => {
+    labCableRedrawScheduled = false;
+    redrawLabCables();
+  });
 }
 
 function updateLabDeviceConnectionStates() {
