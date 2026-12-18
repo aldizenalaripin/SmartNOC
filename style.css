@@ -1454,6 +1454,10 @@ label.nav-btn:focus-within {
   font-weight: 700;
 }
 
+.lab-config-grid .lab-field-full {
+  grid-column: 1 / -1;
+}
+
 .lab-config-grid input,
 .lab-config-grid select {
   width: 100%;
