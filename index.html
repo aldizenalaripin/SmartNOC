@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SmartOLT NOC — FTTH Topology & ODP Map</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css?v=20261217-29" />
+  <link rel="stylesheet" href="style.css?v=20261218-4" />
 </head>
 <body>
   <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -333,6 +333,11 @@
           </select>
           <button type="button" class="lab-btn" id="lab-toggle-cable-status" aria-pressed="false" title="Pilih aksi, lalu klik kabel">Pilih</button>
         </div>
+        <div class="lab-zoom-controls" role="group" aria-label="Zoom canvas">
+          <button type="button" class="lab-btn" id="lab-zoom-out" aria-label="Perkecil canvas" title="Perkecil canvas">−</button>
+          <span id="lab-zoom-label" aria-live="polite">100%</span>
+          <button type="button" class="lab-btn" id="lab-zoom-in" aria-label="Perbesar canvas" title="Perbesar canvas">+</button>
+        </div>
         <div class="lab-board-size-controls">
           <label for="lab-canvas-width">Canvas</label>
           <input id="lab-canvas-width" type="number" min="800" max="20000" step="100" aria-label="Lebar canvas" />
@@ -342,7 +347,7 @@
         </div>
         <div class="lab-save-controls">
           <label for="lab-save-mode">Simpan</label>
-          <select id="lab-save-mode" aria-label="Mode simpan progres" title="Simpan di browser ini; gunakan Backup File untuk salinan terpisah">
+          <select id="lab-save-mode" aria-label="Mode simpan progres" title="Simpan di browser ini dan sinkronkan ke cloud saat login">
             <option value="manual" selected>Manual</option>
             <option value="auto">Otomatis</option>
           </select>
@@ -473,7 +478,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
-  <script src="app.js?v=20261217-38"></script>
-  <script src="supabase-integration.js?v=20261212-4"></script>
+  <script src="app.js?v=20261218-4"></script>
+  <script src="supabase-integration.js?v=20261218-1"></script>
 </body>
 </html>
