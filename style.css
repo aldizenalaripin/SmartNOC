@@ -2038,6 +2038,252 @@ html[data-theme="light"] .lab-delete-device-button {
   color: #b91c1c;
 }
 
+.lab-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #cbd5e1;
+  font-size: 0.56rem;
+  font-weight: 700;
+}
+
+.lab-zoom-controls .lab-btn {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
+}
+
+.lab-zoom-controls span {
+  min-width: 30px;
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  body {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .smart-navbar {
+    height: 100px;
+    min-height: 100px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+
+  .nav-left,
+  .nav-right {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav-left::-webkit-scrollbar,
+  .nav-right::-webkit-scrollbar {
+    display: none;
+  }
+
+  .logo-box {
+    flex: 0 0 auto;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+  }
+
+  .logo-image {
+    width: 38px;
+    height: 38px;
+  }
+
+  .nav-left .theme-toggle {
+    flex: 0 0 auto;
+    padding: 6px 8px;
+    font-size: 0.68rem;
+  }
+
+  .nav-right #global-search {
+    flex: 1 1 110px;
+    width: auto;
+    min-width: 95px;
+    padding: 8px;
+  }
+
+  .nav-right #save-mode-select,
+  .nav-right #delete-all-type,
+  .nav-right #btn-delete-all-nodes {
+    display: none !important;
+  }
+
+  .nav-right #btn-save-state,
+  .nav-right #btn-logout:not([hidden]) {
+    display: inline-flex;
+    flex: 0 0 auto;
+    min-height: 36px;
+  }
+
+  #sync-status {
+    flex: 0 0 auto;
+    max-width: 76px;
+    overflow: hidden;
+    font-size: 0.64rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-sidebar {
+    top: calc(100dvh - 56px);
+    right: 0;
+    bottom: auto;
+    left: 0;
+    display: flex;
+    width: auto;
+    height: 56px;
+    gap: 6px;
+    padding: 4px;
+    border-top: 1px solid var(--nav-border);
+    border-right: 0;
+  }
+
+  .sidebar-menu {
+    flex: 1 1 50%;
+    flex-direction: row;
+    justify-content: center;
+    gap: 7px;
+    min-height: 46px;
+    margin: 0;
+    padding: 4px 8px;
+  }
+
+  .sidebar-menu span:last-child {
+    display: block;
+  }
+
+  .sidebar-menu-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+    font-size: 1rem;
+  }
+
+  .sidebar-menu strong {
+    font-size: 0.72rem;
+  }
+
+  .sidebar-menu small {
+    display: none;
+  }
+
+  .workspace {
+    flex: 0 0 calc(100dvh - 156px);
+    width: 100%;
+    height: calc(100dvh - 156px);
+    margin-left: 0;
+  }
+
+  .network-lab {
+    top: 100px;
+    right: 0;
+    bottom: 56px;
+    left: 0;
+  }
+
+  .lab-toolbar {
+    max-height: 36dvh;
+    overflow-y: auto;
+    gap: 8px;
+    padding: 8px;
+    overscroll-behavior: contain;
+  }
+
+  .lab-toolbar-row-primary,
+  .lab-toolbar-row-secondary {
+    row-gap: 8px;
+    justify-content: flex-start;
+  }
+
+  .lab-toolbar-actions {
+    gap: 6px;
+  }
+
+  .lab-toolbar .lab-btn {
+    min-width: 40px;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 0.78rem;
+  }
+
+  .lab-toolbar select,
+  .lab-toolbar input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  .lab-cable-status-controls,
+  .lab-dashboard-controls,
+  .lab-board-size-controls,
+  .lab-save-controls,
+  .lab-file-controls,
+  .lab-zoom-controls {
+    gap: 6px;
+    font-size: 0.78rem;
+  }
+
+  .lab-cable-status-controls select {
+    width: 112px;
+  }
+
+  .lab-dashboard-controls select {
+    width: min(150px, 40vw);
+  }
+
+  .lab-board-size-controls input {
+    width: 60px;
+  }
+
+  .lab-save-controls select {
+    width: 82px;
+  }
+
+  .lab-zoom-controls .lab-btn {
+    min-width: 40px;
+    height: 40px;
+    padding: 0 8px;
+    font-size: 1.1rem;
+  }
+
+  .lab-zoom-controls span {
+    min-width: 42px;
+  }
+
+  .lab-save-status {
+    max-width: min(180px, 45vw);
+    font-size: 0.72rem;
+  }
+
+  .lab-canvas {
+    touch-action: pan-x pan-y;
+  }
+
+  .lab-board {
+    background-image: none;
+  }
+
+  .lab-device {
+    touch-action: none;
+  }
+
+  .lab-device-resize {
+    opacity: 1;
+  }
+}
+
 html[data-theme="light"] .lab-delete-device-button:hover {
   background: #ffe4e6;
 }
