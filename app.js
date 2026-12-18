@@ -1869,11 +1869,11 @@ const labDeviceTemplates = {
   Server: { icon: '🖥️', name: 'Server' },
   TP_LINK: { image: 'assets/router-tplink.png', name: 'TP-LINK' },
   HUAWEI: { image: 'assets/router-huawei.png', name: 'Huawei' },
-  HUAWEI_INTERPRICE: { image: 'assets/huawei-interprice.png', name: 'Huawei Interprice' },
-  RUIJIE: { image: 'assets/ruijie.png', name: 'Ruijie' },
+  HUAWEI_INTERPRICE: { image: 'assets/huawei-interprice.png?v=20261218-alpha1', name: 'Huawei Interprice' },
+  RUIJIE: { image: 'assets/ruijie.png?v=20261218-alpha1', name: 'Ruijie' },
   ROUTERBOARD: { image: 'assets/routerboard.png', name: 'RouterBoard' },
   SWITCH_HUB: { image: 'assets/switch-hub.png', name: 'Switch' },
-  CONVERTER_3_PORT: { image: 'assets/converter-3-port.png', name: 'Converter 3 Port' },
+  CONVERTER_3_PORT: { image: 'assets/converter-3-port.png?v=20261218-alpha1', name: 'Converter 3 Port' },
   FO_CONVERTER: { image: 'assets/converter-fo.png', name: 'Converter' }
 };
 
