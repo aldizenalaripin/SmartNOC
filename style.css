@@ -1368,7 +1368,8 @@ label.nav-btn:focus-within {
 
 .lab-device-name {
   min-width: 90px;
-  max-width: 138px;
+  width: max-content;
+  max-width: 220px;
   margin-top: 4px;
   padding: 4px 7px 2px;
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -1389,7 +1390,8 @@ label.nav-btn:focus-within {
   font-size: 10px;
   font-weight: 500;
   margin-top: 0;
-  max-width: 138px;
+  width: max-content;
+  max-width: 220px;
   padding: 2px 7px 5px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   border-top: 0;
